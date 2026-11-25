@@ -8,6 +8,10 @@ import { getCampaign, listCampaigns, saveCampaign } from './campaignStore';
 import { getSenderGauge, getSenderHistory, getSenderProfile, saveSenderProfile } from './senderStore';
 import { collectCampaignStats } from './campaignStatsCollect';
 import { collectCampaignVerification } from './campaignVerification';
+import { collectStatsOverview } from './statsCollect';
+import { collectCopyPatterns } from './copyPatternsCollect';
+import { overviewWindowStart } from './statsOverview';
+import { clampAdvisorDays } from './advisorPeriod';
 import {
   SNAPSHOT_APPENDIX,
   campaignLabel,
@@ -35,8 +39,23 @@ const ASK_SYSTEM =
   'You are the delivery advisor for an outreach platform. Answer strictly from the supplied aggregate ' +
   'snapshot, quote the numbers you rely on, and say "the snapshot does not contain that" when it is true.';
 
-export async function collectAdvisorSnapshot(): Promise<{ snapshot: AdvisorSnapshot; targets: AdvisorTargets }> {
+export async function collectAdvisorSnapshot(
+  options: { days?: number } = {},
+): Promise<{ snapshot: AdvisorSnapshot; targets: AdvisorTargets }> {
+  const days = clampAdvisorDays(options.days);
+  const now = Date.now();
   const targets: AdvisorTargets = { mailboxes: [], campaigns: [] };
+  const mailboxLabels = new Map<string, string>();
+  const campaignLabels = new Map<string, string>();
+
+  // One campaign list feeds both the period aggregation and the label map, so a campaign created
+  // mid-analysis cannot silently shift which label belongs to which id.
+  const campaignList = await listCampaigns();
+  const periodStatsPromise = collectStatsOverview(days, now, campaignList);
+  const copyPatternsPromise = collectCopyPatterns(now).catch((err) => {
+    logger.warn({ err: (err as Error).message }, 'copy patterns unavailable for advisor snapshot');
+    return null;
+  });
 
   const connections = await listConnections();
   const mailboxes: MailboxSnapshot[] = [];
@@ -44,6 +63,7 @@ export async function collectAdvisorSnapshot(): Promise<{ snapshot: AdvisorSnaps
   for (const conn of connections) {
     const label = mailboxLabel(mi);
     mi += 1;
+    mailboxLabels.set(conn.id, label);
     targets.mailboxes.push({ label, connectionId: conn.id });
 
     const gauge = await getSenderGauge(conn.id);
@@ -68,10 +88,17 @@ export async function collectAdvisorSnapshot(): Promise<{ snapshot: AdvisorSnaps
 
   const campaigns: CampaignSnapshot[] = [];
   let ci = 0;
-  for (const camp of await listCampaigns()) {
+  for (const camp of campaignList) {
     const label = campaignLabel(ci);
     ci += 1;
-    targets.campaigns.push({ label, id: camp.id });
+    campaignLabels.set(camp.id, label);
+    targets.campaigns.push({
+      label,
+      id: camp.id,
+      listId: camp.listId,
+      sessionId: camp.sessionId,
+      status: camp.status,
+    });
 
     const [{ funnel, hasAttendance }, verification] = await Promise.all([
       collectCampaignStats(camp),
@@ -98,13 +125,16 @@ export async function collectAdvisorSnapshot(): Promise<{ snapshot: AdvisorSnaps
       responseRate: funnel.responseRate,
       attendanceRate: funnel.attendanceRate,
       hasAttendance,
+      sendByAt: camp.sendByAt,
       verification,
     });
   }
 
+  const [periodStats, copyPatterns] = await Promise.all([periodStatsPromise, copyPatternsPromise]);
+
   return {
     snapshot: {
-      generatedAt: Date.now(),
+      generatedAt: now,
       settings: {
         tickIntervalMs: env.CAMPAIGN_TICK_INTERVAL_MS,
         defaultDailyCap: env.CAMPAIGN_DEFAULT_DAILY_CAP,
@@ -114,6 +144,43 @@ export async function collectAdvisorSnapshot(): Promise<{ snapshot: AdvisorSnaps
       },
       mailboxes,
       campaigns,
+      period: {
+        days,
+        start: overviewWindowStart(days, now),
+        end: now,
+        stats: {
+          hasActivity: periodStats.hasActivity,
+          totals: periodStats.totals,
+          rsvp: periodStats.rsvp,
+          verification: periodStats.verification,
+          daily: periodStats.daily,
+          byMailbox: periodStats.byMailbox.map((m) => ({
+            label: mailboxLabels.get(m.connectionId) ?? 'Account (archived)',
+            invited: m.invited,
+            sent: m.sent,
+            failed: m.failed,
+            accepted: m.accepted,
+            declined: m.declined,
+            tentative: m.tentative,
+            noResponse: m.noResponse,
+            attended: m.attended,
+            noShow: m.noShow,
+          })),
+          topCampaigns: periodStats.topCampaigns.map((c) => ({
+            label: campaignLabels.get(c.id) ?? 'Campaign (removed)',
+            status: c.status,
+            sent: c.sent,
+            failed: c.failed,
+            failedRate: c.failedRate,
+            accepted: c.accepted,
+            tentative: c.tentative,
+            responseRate: c.responseRate,
+            attended: c.attended,
+            verification: c.verification,
+          })),
+        },
+        copyPatterns,
+      },
     },
     targets,
   };
@@ -135,9 +202,10 @@ export async function getAdvisorState(): Promise<AdvisorState> {
  * Snapshot -> AI (when configured) + built-in rules -> stored analysis.
  * The model never sees identities, only Account A/B/C and Campaign 1/2/3 labels.
  */
-export async function analyzeAdvisor(): Promise<AdvisorAnalysis> {
-  const { snapshot, targets } = await collectAdvisorSnapshot();
-  const local = localRecommendations(snapshot);
+export async function analyzeAdvisor(options: { days?: number } = {}): Promise<AdvisorAnalysis> {
+  const days = clampAdvisorDays(options.days);
+  const { snapshot, targets } = await collectAdvisorSnapshot({ days });
+  const local = localRecommendations(snapshot, targets);
 
   const settings = await getAiSettings();
   let summary = 'These come from the built-in checks. Add an AI provider in Settings to get a written read of the numbers.';
@@ -164,6 +232,7 @@ export async function analyzeAdvisor(): Promise<AdvisorAnalysis> {
 
   const analysis: AdvisorAnalysis = {
     createdAt: Date.now(),
+    days,
     provider,
     model,
     summary,

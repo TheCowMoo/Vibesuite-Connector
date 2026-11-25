@@ -142,6 +142,8 @@ export interface AttendanceActionSnapshot {
 
 export interface Connection {
   id: string;
+  /** Tenant that owns this account. Absent on records from the single-workspace era. */
+  workspaceId?: string;
   name: string;
   status: ConnectionStatus;
   googleCalendarId: string;

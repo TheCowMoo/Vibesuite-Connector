@@ -37,6 +37,8 @@ vi.mock('../../src/domain/campaignDispatch', () => ({
 }));
 vi.mock('../../src/domain/senderStore', () => ({ getSenderProfile: vi.fn() }));
 vi.mock('../../src/domain/listStore', () => ({ getList: vi.fn() }));
+vi.mock('../../src/domain/connectionStore', () => ({ getConnection: vi.fn() }));
+vi.mock('../../src/domain/sessionStore', () => ({ getSession: vi.fn() }));
 vi.mock('../../src/domain/inviteStore', () => ({ getInvitedEmails: vi.fn() }));
 vi.mock('../../src/domain/audience', () => ({ buildAudience: vi.fn() }));
 vi.mock('../../src/domain/campaignStatsCollect', () => ({ collectCampaignStats: vi.fn() }));
@@ -54,11 +56,17 @@ vi.mock('../../src/api/middleware/requireAuth', () => ({
   getAuthUser: vi.fn(() => ({ name: 'Nate', email: 'nate@example.com' })),
   requireRole: vi.fn(() => async () => {}),
 }));
+vi.mock('../../src/api/middleware/workspacePlan', () => ({
+  requireWorkspaceFeature: vi.fn(async () => ({ id: 'default' })),
+}));
 
 import { campaignRoutes } from '../../src/api/routes/campaigns';
 import {
   acquireCampaignCopySuggestionLock,
+  countRecipients,
   getCampaign,
+  getCampaignSender,
+  queueLength,
   saveCampaign,
 } from '../../src/domain/campaignStore';
 import { collectCampaignCrm } from '../../src/domain/campaignCrmCollect';
@@ -67,6 +75,8 @@ import { collectCampaignStats } from '../../src/domain/campaignStatsCollect';
 import { collectCopyPatterns } from '../../src/domain/copyPatternsCollect';
 import { researchCopyBestPractices } from '../../src/domain/copyWebResearch';
 import { getList } from '../../src/domain/listStore';
+import { getConnection } from '../../src/domain/connectionStore';
+import { getSession } from '../../src/domain/sessionStore';
 import { getAiSettings } from '../../src/domain/aiSettings';
 import { getAllKnowledge } from '../../src/domain/knowledgeStore';
 import { retrieveContext } from '../../src/domain/retrieval';
@@ -79,6 +89,8 @@ const collectStatsMock = collectCampaignStats as unknown as ReturnType<typeof vi
 const collectPatternsMock = collectCopyPatterns as unknown as ReturnType<typeof vi.fn>;
 const researchWebMock = researchCopyBestPractices as unknown as ReturnType<typeof vi.fn>;
 const getListMock = getList as unknown as ReturnType<typeof vi.fn>;
+const getConnectionMock = getConnection as unknown as ReturnType<typeof vi.fn>;
+const getSessionMock = getSession as unknown as ReturnType<typeof vi.fn>;
 const getAiSettingsMock = getAiSettings as unknown as ReturnType<typeof vi.fn>;
 const getAllKnowledgeMock = getAllKnowledge as unknown as ReturnType<typeof vi.fn>;
 const retrieveContextMock = retrieveContext as unknown as ReturnType<typeof vi.fn>;
@@ -86,6 +98,9 @@ const generateJsonMock = generateJson as unknown as ReturnType<typeof vi.fn>;
 const acquireLockMock = acquireCampaignCopySuggestionLock as unknown as ReturnType<typeof vi.fn>;
 const saveNoteMock = saveCampaignCrmNote as unknown as ReturnType<typeof vi.fn>;
 const deleteNoteMock = deleteCampaignCrmNote as unknown as ReturnType<typeof vi.fn>;
+const countRecipientsMock = countRecipients as unknown as ReturnType<typeof vi.fn>;
+const getCampaignSenderMock = getCampaignSender as unknown as ReturnType<typeof vi.fn>;
+const queueLengthMock = queueLength as unknown as ReturnType<typeof vi.fn>;
 
 const campaign: Campaign = {
   id: 'camp1',
@@ -202,11 +217,19 @@ beforeEach(() => {
   collectPatternsMock.mockReset();
   researchWebMock.mockReset();
   getListMock.mockReset();
+  getConnectionMock.mockReset();
+  getSessionMock.mockReset();
   getAiSettingsMock.mockReset();
   getAllKnowledgeMock.mockReset();
   retrieveContextMock.mockReset();
   generateJsonMock.mockReset();
   acquireLockMock.mockReset();
+  countRecipientsMock.mockReset();
+  getCampaignSenderMock.mockReset();
+  queueLengthMock.mockReset();
+  countRecipientsMock.mockResolvedValue({ total: 0, pending: 0, sent: 0, failed: 0 });
+  getCampaignSenderMock.mockResolvedValue({ sent: 0, failed: 0 });
+  queueLengthMock.mockResolvedValue(0);
   getCampaignMock.mockResolvedValue(campaign);
   collectMock.mockResolvedValue(crmResponse());
   saveNoteMock.mockResolvedValue({ followUp: 'todo', note: 'Call her', updatedAt: 1, updatedBy: 'Nate' });
@@ -233,6 +256,8 @@ beforeEach(() => {
     createdAt: 1,
     updatedAt: 1,
   });
+  getConnectionMock.mockResolvedValue({ id: 'c1', workspaceId: 'default' });
+  getSessionMock.mockResolvedValue(null);
   getAiSettingsMock.mockResolvedValue({ provider: 'openai', apiKey: 'key', model: 'gpt-4o-mini' });
   getAllKnowledgeMock.mockResolvedValue([]);
   retrieveContextMock.mockReturnValue('Brand notes');
@@ -276,6 +301,24 @@ describe('GET /api/campaigns/:id/crm', () => {
     await app.close();
   });
 
+  it('accepts comma-separated, repeated, duplicate and unknown reply values', async () => {
+    const app = await build();
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/campaigns/camp1/crm?rsvp=accepted,tentative&rsvp=declined,bogus&rsvp=accepted',
+    });
+    expect(res.statusCode).toBe(200);
+    expect(collectMock).toHaveBeenCalledWith(
+      campaign,
+      expect.objectContaining({ rsvp: 'accepted,tentative,declined' }),
+    );
+
+    collectMock.mockClear();
+    await app.inject({ method: 'GET', url: '/api/campaigns/camp1/crm?rsvp=bogus,nope' });
+    expect(collectMock.mock.calls[0][1].rsvp).toBeUndefined();
+    await app.close();
+  });
+
   it('returns 404 when the campaign does not exist', async () => {
     getCampaignMock.mockResolvedValueOnce(null);
     const app = await build();
@@ -307,6 +350,159 @@ describe('GET /api/campaigns/:id/crm/export', () => {
       expect.objectContaining({ rsvp: 'accepted', zoom: 'attended' }),
       { paginate: false },
     );
+    await app.close();
+  });
+
+  it('passes a multi-select reply filter to the exporter', async () => {
+    const app = await build();
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/campaigns/camp1/crm/export?rsvp=accepted,tentative&rsvp=declined',
+    });
+    expect(res.statusCode).toBe(200);
+    expect(collectMock).toHaveBeenCalledWith(
+      campaign,
+      expect.objectContaining({ rsvp: 'accepted,tentative,declined' }),
+      { paginate: false },
+    );
+    await app.close();
+  });
+});
+
+describe('GET /api/campaigns/:id batch data', () => {
+  it('exposes each sender’s next round and derives the earliest campaign next', async () => {
+    const now = Date.now();
+    getCampaignMock.mockResolvedValueOnce({
+      ...campaign,
+      status: 'active',
+      eventBatchSize: 300,
+      batchDelayMinutes: 1440,
+      batchSizeMode: 'per_variant',
+      senders: [
+        { connectionId: 'c1', enabled: true, priority: 5, nextBatchAt: now + 1000 },
+        { connectionId: 'c2', enabled: true, priority: 5, nextBatchAt: now + 5000 },
+      ],
+    });
+    queueLengthMock.mockResolvedValue(5);
+    const app = await build();
+
+    const res = await app.inject({ method: 'GET', url: '/api/campaigns/camp1' });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.campaign.perSender.map((s: { nextBatchAt: number }) => s.nextBatchAt)).toEqual([now + 1000, now + 5000]);
+    expect(body.campaign.nextBatchAt).toBe(now + 1000);
+    await app.close();
+  });
+
+  it('does not show a campaign-wide wait when an account with queued work is due', async () => {
+    const now = Date.now();
+    getCampaignMock.mockResolvedValueOnce({
+      ...campaign,
+      status: 'active',
+      eventBatchSize: 300,
+      batchDelayMinutes: 1440,
+      batchSizeMode: 'per_variant',
+      senders: [
+        { connectionId: 'c1', enabled: true, priority: 5, nextBatchAt: now + 1000 },
+        { connectionId: 'c2', enabled: true, priority: 5 },
+      ],
+    });
+    queueLengthMock.mockResolvedValue(5);
+    const app = await build();
+
+    const res = await app.inject({ method: 'GET', url: '/api/campaigns/camp1' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().campaign.nextBatchAt).toBeUndefined();
+    await app.close();
+  });
+});
+
+describe('PATCH /api/campaigns/:id bulk rounds', () => {
+  it('saves per-variant batching without losing each sender timer', async () => {
+    getCampaignMock.mockResolvedValueOnce({
+      ...campaign,
+      status: 'draft',
+      eventBatchSize: 300,
+      batchDelayMinutes: 1440,
+      batchSizeMode: 'per_account',
+      senders: [{ connectionId: 'c1', enabled: true, priority: 5, lastBatchAt: 4000, nextBatchAt: 5000 }],
+    });
+    const app = await build();
+
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/api/campaigns/camp1',
+      payload: { eventBatchSize: 250, batchDelayMinutes: 720, batchSizeMode: 'per_variant' },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(saveCampaignMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventBatchSize: 250,
+        batchDelayMinutes: 720,
+        batchSizeMode: 'per_variant',
+        senders: [expect.objectContaining({ lastBatchAt: 4000, nextBatchAt: 5000 })],
+      }),
+    );
+    await app.close();
+  });
+
+  it('resets per-sender timers when the rounds editor saves', async () => {
+    getCampaignMock.mockResolvedValueOnce({
+      ...campaign,
+      status: 'paused',
+      eventBatchSize: 300,
+      batchDelayMinutes: 1440,
+      batchSizeMode: 'per_account',
+      senders: [{ connectionId: 'c1', enabled: true, priority: 5, lastBatchAt: 4000, nextBatchAt: 5000 }],
+    });
+    const app = await build();
+
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/api/campaigns/camp1',
+      payload: {
+        eventBatchSize: 400,
+        batchDelayMinutes: 60,
+        batchSizeMode: 'per_variant',
+        resetBatchTimers: true,
+      },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const saved = saveCampaignMock.mock.calls[0][0];
+    expect(saved).toMatchObject({ eventBatchSize: 400, batchDelayMinutes: 60, batchSizeMode: 'per_variant' });
+    expect(saved.senders[0].lastBatchAt).toBeUndefined();
+    expect(saved.senders[0].nextBatchAt).toBeUndefined();
+    await app.close();
+  });
+
+  it('turns batching off and clears the per-sender round timers', async () => {
+    getCampaignMock.mockResolvedValueOnce({
+      ...campaign,
+      status: 'paused',
+      eventBatchSize: 300,
+      batchDelayMinutes: 1440,
+      batchSizeMode: 'per_variant',
+      senders: [{ connectionId: 'c1', enabled: true, priority: 5, lastBatchAt: 4000, nextBatchAt: 5000 }],
+    });
+    const app = await build();
+
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/api/campaigns/camp1',
+      payload: { eventBatchSize: null, batchDelayMinutes: null, batchSizeMode: null },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const saved = saveCampaignMock.mock.calls[0][0];
+    expect(saved.eventBatchSize).toBeUndefined();
+    expect(saved.batchDelayMinutes).toBeUndefined();
+    expect(saved.batchSizeMode).toBeUndefined();
+    expect(saved.senders[0].lastBatchAt).toBeUndefined();
+    expect(saved.senders[0].nextBatchAt).toBeUndefined();
     await app.close();
   });
 });

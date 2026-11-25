@@ -6,11 +6,28 @@ reading the numbers), see [`USING.md`](USING.md).
 
 ## Multi-tenancy model
 
-A **connection** is the unit of tenancy, binding one Google Calendar to one GHL location. Each
-connection stores its own auth (Google `oauth`/`service_account`, GHL `oauth`/`api_token`),
-calendar id, location id, and optional webhook URLs. All runtime keys are namespaced by
-`connectionId` (`conn:{id}:*`), and the Google watch channel maps back to a connection via
-`watch:byChannel:{channelId}`.
+There are two levels:
+
+1. A **workspace** is the client tenant. Every connection, list, campaign, call, invitation,
+   document, AI/Video/Team/System-email setting, Zoom host, Advisor analysis, copy-pattern cache,
+   verification status and domain-health index belongs to one workspace. Records carry
+   `workspaceId`; scoped indexes live under `workspace:{id}:*`. API requests and worker jobs run
+   inside an `AsyncLocalStorage` workspace context, and direct id lookups return `null` when the
+   record's workspace does not match. The active workspace comes from an HttpOnly cookie and is
+   re-validated against the user's membership on every request — never from a request body.
+2. A **connection** is the sending/integration unit inside a workspace, binding one Google Calendar
+   to one GHL location. Each connection stores its own auth (Google `oauth`/`service_account`, GHL
+   `oauth`/`api_token`), calendar id, location id, and optional webhook URLs. All runtime keys are
+   namespaced by `connectionId` (`conn:{id}:*`), and the Google watch channel maps back to a
+   connection via `watch:byChannel:{channelId}`.
+
+An account can belong to several workspaces with a different role in each. Owners own the
+workspace plan and lifecycle; admins manage integrations/settings/people; members run campaigns;
+viewers are read-only. Plan limits are checked server-side and stored on the workspace record.
+Archived workspaces are excluded from request resolution but remain visible to their owners for
+export, restore and (after a typed-name confirmation) purge. The migration script maps all
+pre-workspace records into the stable `default` workspace and can be run with `--dry-run`.
+
 
 ## Data flow (async, event-driven)
 
@@ -40,7 +57,17 @@ calendar id, location id, and optional webhook URLs. All runtime keys are namesp
 
 | Key | Purpose |
 |---|---|
-| `connections` | set of connection ids |
+| `workspace:{id}` | workspace record: name, slug, status, branding, plan/limits, billing owner |
+| `workspace:user:{userId}:workspaces` | set of workspace ids the user belongs to |
+| `workspace:{id}:members` / `workspace:{id}:member:{userId}` | membership index and role/status record |
+| `workspace:{id}:connections` / `:lists` / `:campaigns` / `:sessions` / `:invites` / `:invite:schedules` | per-workspace record indexes |
+| `workspace:{id}:knowledge:*`, `:zoom:*`, `:domain:health:index`, `:email:verify:*` | workspace-scoped document, host, domain and verification caches |
+| `workspace:{id}:settings:ai` / `:video` / `:team` / `:systemEmail` | workspace settings (credentials encrypted) |
+| `workspace:{id}:advisor:*`, `:copy:patterns` | workspace Advisor and copy-pattern caches |
+| `workspace:{id}:usage:{YYYY-MM}` | monthly invitation/campaign counters used by plan limits |
+| `workspace:{id}:audit` | newest-first workspace audit entries (200 max) |
+| `workspaces:index` | set of all workspace ids |
+| `connections` | set of connection ids (worker iteration; API listing uses the scoped index) |
 | `conn:{id}:meta` | connection metadata (no secrets) |
 | `conn:{id}:secrets` | encrypted OAuth/API tokens (AES-256-GCM) |
 | `conn:{id}:sync:token` | `nextSyncToken` |
@@ -84,6 +111,8 @@ calendar id, location id, and optional webhook URLs. All runtime keys are namesp
 | `session:{id}:workflow:lock:{email}` | short lock around one workflow application (`SET NX EX 300`) |
 | `lists:index` | set of list ids |
 | `lists:summary` | hash `id -> JSON{name, criteria, rowCount, hasResult}` for the Lists page |
+| `list:upload:{id}` | in-flight chunked-upload metadata, with a TTL (`LIST_UPLOAD_TTL_MINUTES`, default 60) |
+| `list:upload:{id}:chunks` | hash `index -> text` for an in-flight upload; deleted on complete/abort |
 | `list:{id}` | full uploaded list + segmentation result |
 | `list:{id}:segment` | background sort status/progress (`queued`, `running`, `done`, `failed`, `cancelled`) |
 | `list:{id}:segment:batches:{runId}` | checkpointed AI batch results for resume |
@@ -93,6 +122,31 @@ calendar id, location id, and optional webhook URLs. All runtime keys are namesp
 | `auth:passwordResetByUser:{userId}` | the only active reset hash for a user, so a new request replaces the old link |
 | `auth:passwordResetAttempts:{key}` | forgot/reset rate-limit counter (15-minute window) |
 
+The secondary run keys below stay keyed by record id (`campaign:{id}:*`, `list:{id}:*`,
+`session:{id}:*`, `conn:{id}:*`) because they are only reached after the parent record has been
+loaded inside the active workspace. Invitations, calls and campaigns add the parent id to the
+workspace's scoped index; deleting a workspace scans and removes only the ids found in that index.
+
+## List uploads
+
+Small pasted lists still use one `POST /api/lists` JSON request. Files and large pasted lists use a
+resumable upload instead:
+
+1. `POST /api/list-uploads` records the declared byte size and chunk count and returns an `uploadId`.
+2. The browser slices the file by **bytes**, decodes each slice with a streaming UTF-8 `TextDecoder`
+   (so a multi-byte character can straddle two slices), and sends
+   `PUT /api/list-uploads/:id/chunks/:index` sequentially.
+3. Chunks are stored as a Redis hash (`list:upload:{id}:chunks`) with a TTL. Retrying an index
+   overwrites it, so a failed request can be repeated safely.
+4. `POST /api/list-uploads/:id/complete` joins the chunks, verifies the UTF-8 byte count matches the
+   declared file size, applies the row/content limits, creates the normal `list:{id}` record, and
+   deletes the temporary keys. `DELETE /api/list-uploads/:id` discards a failed upload.
+
+Each chunk stays well below the nginx/Fastify **25 MB** request limit. `LIST_MAX_UPLOAD_MB` (default
+100), `LIST_MAX_ROWS` (default 100,000), and `LIST_UPLOAD_CHUNK_MB` (default 4) are configurable
+ceilings; the complete list is still assembled into one Redis string, so the upload ceiling should
+stay within the API container's memory headroom.
+
 ## List segmentation
 
 Small lists (up to **2,000 rows** and 250,000 characters) use the immediate one-call path. The route
@@ -100,7 +154,7 @@ sends numbered rows and asks for an index-only response:
 `{"segments":[{"name":"...","reason":"...","rowIndexes":[0,4,9]}]}`. `mergeIndexedSegments()` rejects
 out-of-range/duplicate indexes and puts skipped rows into **Unsorted**.
 
-Lists above that threshold use the `list-segment` BullMQ queue and the `app-worker` process. A 50k list
+Lists above that threshold use the `list-segment` BullMQ queue and the `app-worker` process. A 100k list
 is never sent to the model in one request:
 
 1. **Taxonomy** — a deterministic, evenly spread sample of `LIST_SEGMENT_TAXONOMY_SAMPLE` rows (default
@@ -120,7 +174,8 @@ API returns segment names, counts, and a preview (25 rows per group) rather than
 full result stays in Redis for campaign and invitation extraction. `lists:summary` avoids parsing every
 full list record on the Lists page.
 
-Uploads are capped at **50,000 rows** and the existing **25 MB** request body. Provider JSON modes are
+Uploads are capped at **100,000 rows** and **100 MB** of assembled content by default
+(`LIST_MAX_ROWS`, `LIST_MAX_UPLOAD_MB`). Provider JSON modes are
 requested where supported (OpenAI/DeepSeek `response_format`, Gemini `responseMimeType`); Claude uses
 the strict prompt and an 8,192-token batch ceiling. A malformed batch is retried; the immediate path
 still returns an actionable 502 rather than the raw `JSON.parse` error.
@@ -190,6 +245,13 @@ the small one still finishes. `senderReadiness()` derives the allowance from the
 the send window and any cooldown; `dueForNextBatch()` then enforces `minDelayMs` between passes so
 sends are never back-to-back. There is no hourly cap: one pass is one blast per account, sized by
 the daily cap.
+
+For bulk-round campaigns, `runMailbox()` also checks each sender's own `nextBatchAt` before adding
+that campaign to the mailbox's claims. `senderBatchDue()` owns that decision; a future timer skips
+only that sender, not the whole campaign. `markBatchRound(campaignId, connectionId)` writes the
+timer after that sender's successful round. The old campaign-level `nextBatchAt` is a read-only
+fallback for campaigns created before per-account timers existed; a sender's own timer always wins.
+`activeCampaigns()` therefore no longer filters the whole campaign by one timestamp.
 
 After the send pass, `redistributeStranded()` moves queued recipients off mailboxes that cannot
 progress (paused, or inside a cooldown) onto healthy mailboxes in the same campaign, so a single
@@ -345,7 +407,10 @@ before it cannot be backfilled.
 are available to anyone who can open the campaign; writes require `owner`, `admin` or `member`.
 
 **API and export.** `GET /api/campaigns/:id/crm` accepts `q`, `rsvp`, `zoom`, `send`, `sender`, `variant`,
-`followUp`, `sort`, `offset`, `limit` (1–200, default 50). The People tab sends `limit=10`; the full view
+`followUp`, `sort`, `offset`, `limit` (1–200, default 50). `rsvp` is the one multi-select filter: values may
+be comma-separated (`accepted,tentative`) or repeated (`rsvp=accepted&rsvp=tentative`), and a row matches
+**any** selected reply. `no_reply` maps to a row's `needsAction`; `none` means no invitation was delivered.
+Unknown values are dropped and duplicates are removed. The People tab sends `limit=10`; the full view
 sends 50. The response carries the unfiltered `summary` plus the filtered page, so filtering never rewrites
 the campaign totals. `GET /api/campaigns/:id/crm/export` runs the same query parser with
 `{paginate: false}` and returns **all matching rows** as a UTF-8-BOM CSV named
@@ -689,6 +754,34 @@ Credentials and template live in `settings:systemEmail`, encrypted with `CREDENT
 and exposed only as a masked token. **The from address must be a verified sender on that GHL
 location**, or GHL rejects it or silently substitutes the location default.
 
+## Workspace request context and lifecycle
+
+`registerAuth()` resolves the session first, then the active workspace:
+
+1. list the user's active memberships (`workspace:user:{userId}:workspaces`);
+2. prefer the workspace id in the HttpOnly `vibesuite_workspace` cookie, otherwise the first active
+   workspace;
+3. skip archived/suspended workspaces and refresh the cookie when it differs;
+4. run the rest of the request inside `runInWorkspace({workspaceId, role, userId})`.
+
+Workspace id and role are **never** read from the body or query. If the user has no active
+workspace, only the workspace lifecycle endpoints are reachable (list/create/restore/export), so a
+user whose only workspace was archived can still restore it. Viewer sessions are read-only at the
+middleware layer as well as in the UI. System/plan gates (`aiEnabled`, `deliverabilityEnabled`,
+`customBranding`) are checked in the route before work starts.
+
+Workers clear the previous job's context (`clearWorkspace()`), load the record that names the
+workspace, then `enterWorkspace()` before reading settings or child records. This prevents one
+client's workspace filter from hiding the next client's job after a sequential queue run. The
+campaign scheduler iterates `listAllCampaigns()` and wraps each campaign/mailbox operation in the
+campaign's own workspace.
+
+Workspace export and purge live in `domain/workspaceData.ts`. Export runs inside the target
+workspace and deliberately strips connection secrets, OAuth tokens and invite links. Purge is only
+allowed for an archived workspace after the owner retypes its name; it reads ids from the scoped
+indexes, removes the derived `conn:*`/`list:*`/`campaign:*`/`session:*`/`invite:*` keys and
+`workspace:{id}:*`, then removes the workspace from every member's workspace set.
+
 ## Auth and password resets
 
 Authentication is optional (`AUTH_ENABLED=false` by default). When it is on, every `/api/*` route is
@@ -742,22 +835,37 @@ account's email or display name; existing users are not forced to change until t
 
 ## Advisor
 
-The Advisor tab is advisory-only: `analyzeAdvisor()` builds a **PII-free aggregate snapshot**,
-asks the configured AI provider for recommendations, and stores the result. It never changes
-anything by itself — every change requires the operator to press Apply.
+The Advisor tab is advisory-only: `analyzeAdvisor({ days })` builds a **PII-free aggregate snapshot**,
+asks the configured AI provider for recommendations, and stores the result in the single
+`advisor:analysis` record shared with the Statistics tab. It never changes anything by itself — every
+change requires the operator to press Apply. `days` is the Statistics window (1–365, default 30);
+changing the period is a read-only browser action and never spends an AI request. Only “Check this
+period” / “Check my setup” runs a new analysis.
 
-`collectAdvisorSnapshot()` replaces identities with labels: connections become `Account A/B/C` and
-campaigns become `Campaign 1/2/3`. The snapshot carries mailbox load settings, today's counters, a
-14-day daily history and per-campaign funnel aggregates. It deliberately omits addresses, display
-names, domains, campaign/list/session names, event titles and copy, recipient records and any
-credentials. `SNAPSHOT_APPENDIX` publishes that list verbatim in the UI, so an operator can audit
-exactly what the model received. The label → real-id mapping lives in `analysis.targets` on the
-server and is never sent to the provider.
+`collectAdvisorSnapshot({ days })` replaces identities with labels: connections become
+`Account A/B/C` and campaigns become `Campaign 1/2/3`. The snapshot carries mailbox load settings,
+today's counters, a 14-day daily history and per-campaign funnel aggregates. It also carries a
+`period` block built from the same `collectStatsOverview()` data as the Statistics dashboard: totals,
+reply mix, verification, daily send counts, per-mailbox aggregates, labelled top campaigns and the
+cached historical observational copy patterns (`COPY_PATTERNS_CACHE_MINUTES`, default 60; these are
+not limited to the period window). Copy patterns contain feature labels, rates and sample sizes only —
+never the subject line or description. The snapshot
+deliberately omits addresses, display names, domains, campaign/list/session names, event titles and
+copy, recipient records and any credentials. `SNAPSHOT_APPENDIX` publishes that list verbatim in the
+UI, so an operator can audit exactly what the model received. The label → real-id mapping lives in
+`analysis.targets` on the server and is never sent to the provider. `analysis.days` records the window;
+older saved analyses have no `days` and the Statistics card asks for a recheck instead of pretending
+they match the selected period.
 
 Recommendations come from two sources: the model (ids `ai-*`) and `localRecommendations()` (ids
 `local-*`), a deterministic rule set for cooldowns, paused mailboxes, clean full days, >10% failure
-rates and single-mailbox campaigns. The rules keep the tab useful when no AI key is configured, and
-the two sources are merged so a provider outage degrades instead of breaking.
+rates, single-mailbox campaigns, period failure rates, verification exclusions/unchecked addresses,
+attendance no-shows/missing reports, observational copy patterns and stop-time risk. The rules keep
+the tab useful when no AI key is configured, and the two sources are merged so a provider outage
+degrades instead of breaking. Verification, attendance and copy cards are deliberately information
+only: they have no action, only a server-generated `link` and Ignore. The model may never supply a
+link or id; `AdvisorLink` is built from `analysis.targets` (`campaign`, `campaign-crm`,
+`campaign-copy`, `call`, `campaigns`, `lists`, `senders`) after the recommendation is produced.
 
 Every model-proposed action is passed through `clampAdvisorAction()`, which rejects unknown kinds
 and clamps every number into the same bounds the manual UI enforces (daily cap 1–5000,
@@ -810,6 +918,14 @@ the browser for the requested period, never persisted, and disappears automatica
 activity exists — the `hasActivity` flag is computed across all campaigns and sessions, so an empty
 *period* on an established account still shows honest zeros rather than samples.
 
+The **Suggested actions** card is owner/admin-only and reuses `GET /api/advisor`; it does not run an
+analysis when the period changes. Its “Check this period” button posts `{ days }` to
+`POST /api/advisor/analyze` (clamped by `clampAdvisorDays()`), and the resulting analysis is the same
+stored record the Assistant tab shows. If the stored analysis covers a different window (or predates
+`days`), the card says so and asks for a recheck. Apply/Ignore mutate that shared record, and links
+use only the server-built `AdvisorLink` data — the browser never constructs a target from model text.
+Built-in verification, attendance and copy cards remain useful with no AI provider configured.
+
 ### Exporting statistics
 
 `GET /api/stats/export?scope=…&period=…&format=…` returns one attachment built on demand from the same
@@ -840,10 +956,10 @@ this pass goes on that event: `planEventGroups()` returns one group, and only th
 next blast waits until the daily headroom reopens. A single event may exceed Google's ceiling only
 if the operator raises that environment value.
 
-Both the one-off Invitations tab and campaigns can still send in **rounds**. A round is opt-in:
-every chosen account creates **one** event with at most `eventBatchSize` recipients (default 300
-when enabled), then the plan waits `batchDelayMinutes` before the next round. With three accounts,
-a round is up to three events (one per variant per account) and `3 × eventBatchSize` invitations.
+Both the one-off Invitations tab and campaigns can still send in **rounds**. A round is opt-in.
+For a one-off invitation, every chosen account creates **one** event with at most `batchSize`
+recipients, then the plan waits `delayMinutes` before the next round. For a campaign, the event
+size and the per-account timer are described below.
 
 **One-off invitations** (`POST /api/invites` with `batchSize`/`delayMinutes`):
 
@@ -862,21 +978,31 @@ a round is up to three events (one per variant per account) and `3 × eventBatch
 - Schedules are `scheduled` / `paused` / `completed` / `cancelled`; `GET /api/invites/schedules` and the
   `pause`/`resume`/`cancel` routes drive the panel. Deleting the invite record cancels its schedules.
 
-**Campaigns** (`eventBatchSize`, `batchDelayMinutes`, `nextBatchAt`, `lastBatchAt`):
+**Campaigns** (`eventBatchSize`, `batchSizeMode`, `batchDelayMinutes`, per-sender `nextBatchAt`/`lastBatchAt`):
 
-- Opt-in fields on the campaign. `sendFromSender()` claims up to the account's daily headroom (or
-  `eventBatchSize` when batching) and creates exactly one event per active variant per account through
-  `planEventGroups()`. With batching off, that is one event per account for the whole claimed blast.
-- `activeCampaigns(now)` skips a campaign whose `nextBatchAt` has not arrived. After a tick in which a
-  campaign actually sent, `markBatchRound()` sets `nextBatchAt = now + delay`; the manual “Send a batch”
-  action uses the same helper and refuses while the gate is closed.
-- The daily cap, the sending window and `minDelayMs` still apply inside a round, so a capped account can
-  send fewer than `eventBatchSize` and the rest waits for the next round.
-- `applyLifecycle()` ends a batched campaign at the earlier of `sendByAt` and the event start; a manual batch
-  after the event start is refused.
+- `batchSizeMode: 'per_variant'` means each active copy variant gets its own event with up to
+  `eventBatchSize` recipients. `batchSizeMode: 'per_account'` (the legacy default when the field is
+  absent) means `eventBatchSize` is the **total** per account and is split across variants.
+- `sendFromSender()` claims up to the account's daily headroom, bounded by `eventBatchSize` in
+  `per_account` mode or `eventBatchSize × active variants` in `per_variant` mode. In `per_variant`
+  mode each variant group is capped at `eventBatchSize` and the excess goes back to the front of the
+  mailbox queue. Every event still passes through `planEventGroups()` for the provider ceiling.
+- Each campaign sender has its own timer. `senderBatchDue()` gates that sender's claim;
+  `markBatchRound(campaignId, connectionId)` sets `lastBatchAt` and `nextBatchAt = now + delay`.
+  One account sending a round does not delay another, and a blocked account does not consume its
+  day. `activeCampaigns()` no longer filters the whole campaign by a single `nextBatchAt`; the old
+  campaign-level value remains a fallback for senders without their own timer.
+- `sendCampaignBatch()` sends only to accounts whose timer is open and reports the skipped accounts
+  with their next round time. It no longer refuses the whole campaign because one mailbox is
+  between rounds.
+- The daily cap, the sending window and `minDelayMs` still apply inside a round, so a capped
+  account can send fewer than the target and the rest waits for its next round.
+- `applyLifecycle()` ends a batched campaign at the earlier of `sendByAt` and the event start; a
+  manual batch after the event start is refused.
 
-**Shared semantics:** delay from the end of the previous round; remainder carried forward; a failed event is
-retried for those recipients in the next round; no round begins at or after the event start.
+**Shared semantics:** the timer starts after an account's own successful round; the remainder is
+carried forward; a failed event is retried for those recipients in the next round; no round begins
+at or after the event start.
 
 ### Rich event descriptions
 
@@ -906,10 +1032,11 @@ attendance labels and older clients keep reading one coherent subject.
   (even split, deterministic) and writes the `campaign:{id}:variants` hash. The recipient row also stores
   `variant`, so the queue can keep carrying plain email addresses and redistribution does not lose the assignment.
 - `sendFromSender()` groups its claimed batch by variant and creates **one event per active variant per account**.
-  `eventBatchSize` remains the total per account per round, so N variants × three accounts can mean up to 3N
-  smaller events rather than three large ones. Google Calendar has one summary/description per event, so this is
-  unavoidable for real per-recipient copy. Event creation is paced and retried; many variants can otherwise fire
-  a burst of `events.insert` calls.
+  In `per_account` mode `eventBatchSize` is the total per account per round, split across variants. In
+  `per_variant` mode each variant group is capped at `eventBatchSize`, so two variants at 300 can send up to 600
+  per account per round, subject to the daily cap. Every event carries one summary/description, so one event per
+  variant is unavoidable for real per-recipient copy. Event creation is paced and retried; many variants can
+  otherwise fire a burst of `events.insert` calls.
 - `markInvited()` records the variant's subject. `buildCampaignStats()` adds a `variants` funnel alongside the
   aggregate funnel and per-sender table, using the existing recipient `eventId` and RSVP map. There is no
   open/click tracking, so the winner is a manual read of RSVP/attendance, not an automatic decision.

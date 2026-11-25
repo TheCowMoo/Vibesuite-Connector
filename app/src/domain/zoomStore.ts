@@ -3,6 +3,7 @@ import { REDIS_KEYS } from '../config/constants';
 import { env } from '../config/env';
 import { seal, open } from '../lib/crypto';
 import { isProbeEraDenial } from '../video/zoomAuth';
+import { currentWorkspaceId, recordVisible, workspaceForWrite } from './workspaceContext';
 
 export type ZoomAuthMode = 's2s' | 'user';
 
@@ -16,6 +17,7 @@ export type ZoomAuthMode = 's2s' | 'user';
  */
 export interface ZoomAccountRecord {
   userId: string;
+  workspaceId?: string;
   email: string;
   displayName?: string;
   connectedAt: number;
@@ -73,8 +75,26 @@ function normaliseAccount(rec: ZoomAccountRecord): ZoomAccountRecord {
   return { ...rec, reportAccess: 'unknown', reportDetail: undefined, reportMissingScopes: [] };
 }
 
+function zoomAccountKey(userId: string): string {
+  const workspaceId = currentWorkspaceId();
+  return workspaceId ? REDIS_KEYS.workspaceZoomAccount(workspaceId, userId) : REDIS_KEYS.zoomAccount(userId);
+}
+
+function zoomTokensKey(userId: string): string {
+  const workspaceId = currentWorkspaceId();
+  return workspaceId
+    ? REDIS_KEYS.workspaceZoomAccountTokens(workspaceId, userId)
+    : REDIS_KEYS.zoomAccountTokens(userId);
+}
+
 export async function listZoomAccounts(): Promise<ZoomAccountRecord[]> {
-  const ids = await redis.smembers(REDIS_KEYS.zoomAccountsIndex());
+  const workspaceId = currentWorkspaceId();
+  let ids = workspaceId
+    ? await redis.smembers(REDIS_KEYS.workspaceZoomAccounts(workspaceId))
+    : await redis.smembers(REDIS_KEYS.zoomAccountsIndex());
+  if (workspaceId === 'default') {
+    ids = await redis.smembers(REDIS_KEYS.zoomAccountsIndex());
+  }
   const records = await Promise.all(ids.map((id) => getZoomAccount(id)));
   return records
     .filter((r): r is ZoomAccountRecord => r !== null)
@@ -82,25 +102,32 @@ export async function listZoomAccounts(): Promise<ZoomAccountRecord[]> {
 }
 
 export async function getZoomAccount(userId: string): Promise<ZoomAccountRecord | null> {
-  const raw = await redis.get(REDIS_KEYS.zoomAccount(userId));
+  const workspaceId = currentWorkspaceId();
+  let raw = await redis.get(zoomAccountKey(userId));
+  if (!raw && workspaceId === 'default') raw = await redis.get(REDIS_KEYS.zoomAccount(userId));
   if (!raw) return null;
   try {
-    return normaliseAccount(JSON.parse(raw) as ZoomAccountRecord);
+    const rec = normaliseAccount(JSON.parse(raw) as ZoomAccountRecord);
+    return recordVisible(rec.workspaceId) ? rec : null;
   } catch {
     return null;
   }
 }
 
 export async function saveZoomAccount(record: ZoomAccountRecord): Promise<void> {
+  record.workspaceId = record.workspaceId || workspaceForWrite();
   await redis
     .multi()
     .sadd(REDIS_KEYS.zoomAccountsIndex(), record.userId)
-    .set(REDIS_KEYS.zoomAccount(record.userId), JSON.stringify(record))
+    .sadd(REDIS_KEYS.workspaceZoomAccounts(record.workspaceId), record.userId)
+    .set(zoomAccountKey(record.userId), JSON.stringify(record))
     .exec();
 }
 
 export async function getZoomTokens(userId: string): Promise<ZoomTokenRecord | null> {
-  const raw = await redis.get(REDIS_KEYS.zoomAccountTokens(userId));
+  const workspaceId = currentWorkspaceId();
+  let raw = await redis.get(zoomTokensKey(userId));
+  if (!raw && workspaceId === 'default') raw = await redis.get(REDIS_KEYS.zoomAccountTokens(userId));
   if (!raw) return null;
   try {
     return JSON.parse(open(raw, env.CREDENTIALS_ENCRYPTION_KEY)) as ZoomTokenRecord;
@@ -110,7 +137,7 @@ export async function getZoomTokens(userId: string): Promise<ZoomTokenRecord | n
 }
 
 export async function saveZoomTokens(userId: string, tokens: ZoomTokenRecord): Promise<void> {
-  await redis.set(REDIS_KEYS.zoomAccountTokens(userId), seal(JSON.stringify(tokens), env.CREDENTIALS_ENCRYPTION_KEY));
+  await redis.set(zoomTokensKey(userId), seal(JSON.stringify(tokens), env.CREDENTIALS_ENCRYPTION_KEY));
 }
 
 /** Tokens for every known host, so the pure selector can decide from one snapshot. */
@@ -126,12 +153,18 @@ export async function loadZoomTokens(accounts: ZoomAccountRecord[]): Promise<Rec
 }
 
 export async function deleteZoomAccount(userId: string): Promise<void> {
-  await redis
+  const account = await getZoomAccount(userId);
+  const multi = redis
     .multi()
     .srem(REDIS_KEYS.zoomAccountsIndex(), userId)
     .del(REDIS_KEYS.zoomAccount(userId))
-    .del(REDIS_KEYS.zoomAccountTokens(userId))
-    .exec();
+    .del(REDIS_KEYS.zoomAccountTokens(userId));
+  if (account?.workspaceId) {
+    multi.srem(REDIS_KEYS.workspaceZoomAccounts(account.workspaceId), userId);
+    multi.del(REDIS_KEYS.workspaceZoomAccount(account.workspaceId, userId));
+    multi.del(REDIS_KEYS.workspaceZoomAccountTokens(account.workspaceId, userId));
+  }
+  await multi.exec();
 }
 
 /**
@@ -142,5 +175,8 @@ export async function deleteZoomAccount(userId: string): Promise<void> {
  * another identity.
  */
 export async function deleteZoomTokens(userId: string): Promise<void> {
-  await redis.del(REDIS_KEYS.zoomAccountTokens(userId));
+  const workspaceId = currentWorkspaceId();
+  const multi = redis.multi().del(REDIS_KEYS.zoomAccountTokens(userId));
+  if (workspaceId) multi.del(REDIS_KEYS.workspaceZoomAccountTokens(workspaceId, userId));
+  await multi.exec();
 }

@@ -13,6 +13,9 @@ import { applyVerificationPolicy } from './emailVerificationPolicy';
 import { loadListVerificationResults } from './emailVerificationLookup';
 import { logger } from '../lib/logger';
 import { inc } from '../lib/metrics';
+import { clearWorkspace, enterWorkspace } from './workspaceContext';
+import { DEFAULT_WORKSPACE_ID } from './workspace';
+import { bumpWorkspaceUsage, getWorkspace, getWorkspaceUsage } from './workspaceStore';
 
 /** A failed/empty round is retried sooner than the full batch delay. */
 export const SCHEDULE_RETRY_MS = 15 * 60 * 1000;
@@ -50,9 +53,26 @@ function finish(schedule: ScheduledInviteRecord, status: ScheduledInviteRecord['
  * would start at/after the event, the schedule completes and reports who was left out.
  */
 export async function runScheduledInviteRound(id: string, now = Date.now()): Promise<void> {
+  clearWorkspace();
   const schedule = await getScheduledInvite(id);
   if (!schedule || schedule.status !== 'scheduled') return;
   if (schedule.nextAt > now) return;
+  enterWorkspace({ workspaceId: schedule.workspaceId || DEFAULT_WORKSPACE_ID, role: 'owner' });
+
+  const workspaceId = schedule.workspaceId || DEFAULT_WORKSPACE_ID;
+  const workspace = await getWorkspace(workspaceId);
+  let monthlyRemaining = Number.MAX_SAFE_INTEGER;
+  if (workspace) {
+    const usage = await getWorkspaceUsage(workspaceId);
+    monthlyRemaining = Math.max(0, workspace.plan.limits.monthlyInvitations - usage.invitationsSent);
+    if (monthlyRemaining === 0) {
+      schedule.status = 'paused';
+      schedule.error = `monthly invitation allowance reached (${workspace.plan.limits.monthlyInvitations.toLocaleString()}) — resume next month or ask your agency to raise the plan`;
+      schedule.updatedAt = Date.now();
+      await saveScheduledInvite(schedule);
+      return;
+    }
+  }
 
   if (schedule.stopAt <= now) {
     finish(schedule, 'completed', `the event has started — ${schedule.remaining.length} people were not invited`);
@@ -86,7 +106,10 @@ export async function runScheduledInviteRound(id: string, now = Date.now()): Pro
   }
 
   const accounts = await accountAllowances(schedule.connectionIds, new Date(now));
-  const capped = accounts.map((a) => ({ ...a, allowance: Math.min(a.allowance, schedule.batchSize) }));
+  const capped = accounts.map((a) => ({
+    ...a,
+    allowance: Math.min(a.allowance, schedule.batchSize, monthlyRemaining),
+  }));
   const split = planInviteSplit(verification.allowed, capped);
 
   if (!split.totalCapacity) {
@@ -104,6 +127,9 @@ export async function runScheduledInviteRound(id: string, now = Date.now()): Pro
     batchSize: schedule.batchSize,
     now: new Date(now),
   });
+  if (round.sentEmails.length) {
+    await bumpWorkspaceUsage(schedule.workspaceId || DEFAULT_WORKSPACE_ID, 'invitationsSent', round.sentEmails.length);
+  }
 
   // Keep the invitation record (and its event IDs) complete for history and attendance.
   const startChunk = invite.batches.length;

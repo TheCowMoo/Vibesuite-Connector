@@ -18,6 +18,8 @@
     "seed:prod": "node dist/scripts/seed-connection.js",
     "create-owner": "tsx src/scripts/create-owner.ts",
     "create-owner:prod": "node dist/scripts/create-owner.js",
+    "migrate:workspaces": "tsx src/scripts/migrate-workspaces.ts",
+    "migrate:workspaces:prod": "node dist/scripts/migrate-workspaces.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },

@@ -81,6 +81,7 @@ export interface CampaignCrmFilterOptions {
 
 export interface CampaignCrmQuery {
   q?: string;
+  /** Comma-separated CRM_RSVP_FILTERS values; a row matches any selected reply. */
   rsvp?: string;
   zoom?: string;
   send?: string;
@@ -484,6 +485,26 @@ const RSVP_SORT_ORDER: Record<string, number> = {
   none: 4,
 };
 
+/** Reply values the CRM accepts. `no_reply` is the filter name for a row's `needsAction`. */
+export const CRM_RSVP_FILTERS = ['accepted', 'tentative', 'declined', 'no_reply', 'none'] as const;
+
+const RSVP_FILTER_STATUS = new Map<string, CrmRsvp>([
+  ['accepted', 'accepted'],
+  ['tentative', 'tentative'],
+  ['declined', 'declined'],
+  ['no_reply', 'needsAction'],
+  ['none', 'none'],
+]);
+
+function rsvpFilterStatuses(value: string): Set<CrmRsvp> {
+  const out = new Set<CrmRsvp>();
+  for (const part of value.split(',')) {
+    const status = RSVP_FILTER_STATUS.get(part.trim());
+    if (status) out.add(status);
+  }
+  return out;
+}
+
 const ZOOM_SORT_ORDER: Record<string, number> = {
   attended: 0,
   partial: 1,
@@ -495,15 +516,14 @@ const ZOOM_SORT_ORDER: Record<string, number> = {
 
 export function filterCampaignCrmRows(rows: CampaignCrmRow[], query: CampaignCrmQuery): CampaignCrmRow[] {
   const q = String(query.q ?? '').trim().toLowerCase();
+  const wantedRsvp = query.rsvp ? rsvpFilterStatuses(query.rsvp) : null;
 
   const filtered = rows.filter((row) => {
     if (q) {
       const haystack = [row.name, row.email, row.company, row.phone, row.key].filter(Boolean).join(' ').toLowerCase();
       if (!haystack.includes(q)) return false;
     }
-    if (query.rsvp) {
-      if (query.rsvp === 'no_reply' ? row.rsvp !== 'needsAction' : row.rsvp !== query.rsvp) return false;
-    }
+    if (wantedRsvp && wantedRsvp.size && !wantedRsvp.has(row.rsvp)) return false;
     if (query.zoom && row.zoom !== query.zoom) return false;
     if (query.send && row.sendStatus !== query.send) return false;
     if (query.sender && row.connectionId !== query.sender) return false;

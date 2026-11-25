@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { createList, listLists, getList, saveListResult, deleteList } from '../../domain/listStore';
 import { getAiSettings } from '../../domain/aiSettings';
+import { requireWorkspaceFeature } from '../middleware/workspacePlan';
 import { getAllKnowledge } from '../../domain/knowledgeStore';
 import { retrieveContext } from '../../domain/retrieval';
 import {
@@ -14,8 +15,6 @@ import {
   SEGMENT_MAX_CHARS,
   SEGMENT_SYNC_MAX_ROWS,
   SEGMENT_SYSTEM_PROMPT,
-  LIST_MAX_CHARS,
-  LIST_MAX_ROWS,
 } from '../../domain/listSegment';
 import {
   listSummaryView,
@@ -57,6 +56,12 @@ export async function listRoutes(app: FastifyInstance): Promise<void> {
         costPer1000: env.EMAIL_VERIFY_COST_PER_1000,
         maxPerRun: env.EMAIL_VERIFY_MAX_PER_RUN,
       },
+      uploadConfig: {
+        maxUploadMb: env.LIST_MAX_UPLOAD_MB,
+        maxRows: env.LIST_MAX_ROWS,
+        chunkMb: env.LIST_UPLOAD_CHUNK_MB,
+        ttlMinutes: env.LIST_UPLOAD_TTL_MINUTES,
+      },
     };
   });
 
@@ -69,7 +74,12 @@ export async function listRoutes(app: FastifyInstance): Promise<void> {
 
     const rows = listDataRows(b.content);
     try {
-      assertListSize(rows, b.content.length);
+      assertListSize(
+        rows,
+        b.content.length,
+        env.LIST_MAX_ROWS,
+        env.LIST_MAX_UPLOAD_MB * 1024 * 1024,
+      );
     } catch (err) {
       if (err instanceof SegmentationInputError) {
         reply.code(400).send({ error: err.message });
@@ -98,6 +108,10 @@ export async function listRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/lists/:id/segment/status', async (req, reply) => {
     const id = (req.params as { id: string }).id;
+    if (!(await getList(id))) {
+      reply.code(404).send({ error: 'not found' });
+      return;
+    }
     const status = await getListSegmentStatus(id);
     if (!status) {
       reply.code(404).send({ error: 'not found' });
@@ -108,6 +122,10 @@ export async function listRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/api/lists/:id/segment/cancel', async (req, reply) => {
     const id = (req.params as { id: string }).id;
+    if (!(await getList(id))) {
+      reply.code(404).send({ error: 'not found' });
+      return;
+    }
     const status = await cancelListSegmentation(id);
     if (!status) {
       reply.code(404).send({ error: 'not found' });
@@ -117,6 +135,7 @@ export async function listRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post('/api/lists/:id/segment', async (req, reply) => {
+    if (!(await requireWorkspaceFeature(req, reply, 'ai'))) return;
     const id = (req.params as { id: string }).id;
     const rec = await getList(id);
     if (!rec) {
@@ -126,7 +145,12 @@ export async function listRoutes(app: FastifyInstance): Promise<void> {
 
     const rows = listDataRows(rec.content);
     try {
-      assertSegmentable(rows, rec.content.length, LIST_MAX_ROWS, LIST_MAX_CHARS);
+      assertSegmentable(
+        rows,
+        rec.content.length,
+        env.LIST_MAX_ROWS,
+        env.LIST_MAX_UPLOAD_MB * 1024 * 1024,
+      );
     } catch (err) {
       if (err instanceof SegmentationInputError) {
         reply.code(400).send({ error: err.message });
@@ -239,8 +263,12 @@ export async function listRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.delete('/api/lists/:id', async (req) => {
+  app.delete('/api/lists/:id', async (req, reply) => {
     const id = (req.params as { id: string }).id;
+    if (!(await getList(id))) {
+      reply.code(404).send({ error: 'not found' });
+      return;
+    }
     await cancelListSegmentation(id);
     await cancelListVerification(id);
     await deleteList(id);

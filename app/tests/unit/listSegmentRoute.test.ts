@@ -8,6 +8,9 @@ vi.mock('../../src/domain/listStore', () => ({
   saveListResult: vi.fn(),
   deleteList: vi.fn(),
 }));
+vi.mock('../../src/api/middleware/workspacePlan', () => ({
+  requireWorkspaceFeature: vi.fn(async () => ({ id: 'default' })),
+}));
 vi.mock('../../src/domain/aiSettings', () => ({ getAiSettings: vi.fn() }));
 vi.mock('../../src/domain/knowledgeStore', () => ({ getAllKnowledge: vi.fn() }));
 vi.mock('../../src/domain/retrieval', () => ({ retrieveContext: vi.fn() }));
@@ -54,6 +57,7 @@ import {
   getListVerificationStatuses,
 } from '../../src/domain/listVerificationQueue';
 import { AiJsonError, generateJson } from '../../src/lib/ai';
+import { LIST_MAX_ROWS } from '../../src/domain/listSegment';
 
 const getListMock = getList as unknown as ReturnType<typeof vi.fn>;
 const listListsMock = listLists as unknown as ReturnType<typeof vi.fn>;
@@ -207,15 +211,15 @@ describe('POST /api/lists/:id/segment', () => {
     await app.close();
   });
 
-  it('rejects a list above the 50k upload limit before queueing', async () => {
-    const content = Array.from({ length: 50_001 }, (_, i) => `person${i}@example.com`).join('\n');
-    getListMock.mockResolvedValue({ ...list, content, rowCount: 50_001 });
+  it('rejects a list above the configured upload limit before queueing', async () => {
+    const content = Array.from({ length: LIST_MAX_ROWS + 1 }, (_, i) => `person${i}@example.com`).join('\n');
+    getListMock.mockResolvedValue({ ...list, content, rowCount: LIST_MAX_ROWS + 1 });
     const app = await build();
 
     const res = await app.inject({ method: 'POST', url: '/api/lists/list1/segment' });
 
     expect(res.statusCode).toBe(400);
-    expect(res.json().error).toContain('50000');
+    expect(res.json().error).toContain(String(LIST_MAX_ROWS));
     expect(enqueueMock).not.toHaveBeenCalled();
     expect(generateJsonMock).not.toHaveBeenCalled();
     await app.close();
@@ -281,6 +285,9 @@ describe('GET /api/lists/:id', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().lists[0].rowCount).toBe(50000);
     expect(res.json().lists[0].segmentation.processedRows).toBe(25000);
+    expect(res.json().uploadConfig.maxUploadMb).toBeGreaterThan(0);
+    expect(res.json().uploadConfig.maxRows).toBeGreaterThan(0);
+    expect(res.json().uploadConfig.chunkMb).toBeGreaterThan(0);
     await app.close();
   });
 
@@ -365,9 +372,9 @@ describe('GET /api/lists/:id', () => {
 });
 
 describe('POST /api/lists', () => {
-  it('accepts a 50,000-row upload and returns a summary', async () => {
-    const content = Array.from({ length: 50_000 }, (_, i) => `person${i}@example.com`).join('\n');
-    createListMock.mockResolvedValue({ ...list, content, rowCount: 50_000 });
+  it('accepts an upload at the configured row cap and returns a summary', async () => {
+    const content = Array.from({ length: LIST_MAX_ROWS }, (_, i) => `person${i}@example.com`).join('\n');
+    createListMock.mockResolvedValue({ ...list, content, rowCount: LIST_MAX_ROWS });
     const app = await build();
 
     const res = await app.inject({
@@ -377,14 +384,14 @@ describe('POST /api/lists', () => {
     });
 
     expect(res.statusCode).toBe(200);
-    expect(createListMock).toHaveBeenCalledWith('Large', content, 'Intent', 50_000);
+    expect(createListMock).toHaveBeenCalledWith('Large', content, 'Intent', LIST_MAX_ROWS);
     expect(res.json().list.content).toBeUndefined();
-    expect(res.json().list.rowCount).toBe(50_000);
+    expect(res.json().list.rowCount).toBe(LIST_MAX_ROWS);
     await app.close();
   });
 
-  it('rejects an upload above 50,000 rows', async () => {
-    const content = Array.from({ length: 50_001 }, (_, i) => `person${i}@example.com`).join('\n');
+  it('rejects an upload above the configured row cap', async () => {
+    const content = Array.from({ length: LIST_MAX_ROWS + 1 }, (_, i) => `person${i}@example.com`).join('\n');
     const app = await build();
 
     const res = await app.inject({
@@ -394,7 +401,7 @@ describe('POST /api/lists', () => {
     });
 
     expect(res.statusCode).toBe(400);
-    expect(res.json().error).toContain('50000');
+    expect(res.json().error).toContain(String(LIST_MAX_ROWS));
     expect(createListMock).not.toHaveBeenCalled();
     await app.close();
   });

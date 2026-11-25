@@ -8,14 +8,14 @@ import type { UserRole } from './authStore';
  */
 export function canManageUser(actorRole: UserRole, targetRole: UserRole): boolean {
   if (actorRole === 'owner') return true;
-  if (actorRole === 'admin') return targetRole === 'member';
+  if (actorRole === 'admin') return targetRole === 'member' || targetRole === 'viewer';
   return false;
 }
 
 /** A role can only be assigned if the actor outranks it (or is an owner). */
 export function canAssignRole(actorRole: UserRole, targetRole: UserRole): boolean {
   if (actorRole === 'owner') return true;
-  if (actorRole === 'admin') return targetRole === 'member';
+  if (actorRole === 'admin') return targetRole === 'member' || targetRole === 'viewer';
   return false;
 }
 

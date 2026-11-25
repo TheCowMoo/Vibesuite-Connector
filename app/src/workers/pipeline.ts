@@ -18,13 +18,17 @@ import { mapping } from '../ghl/mapping';
 import { updateAppointmentStatus } from '../ghl/appointments';
 import { addTags, removeTags, setDnd, updateCustomField, addNote } from '../ghl/contacts';
 import { dispatchGhlWebhook, buildWebhookPayload, postWebhook } from '../ghl/webhooks';
+import { clearWorkspace, enterWorkspace } from '../domain/workspaceContext';
+import { DEFAULT_WORKSPACE_ID } from '../domain/workspace';
 
 export async function processSync(connectionId: string): Promise<void> {
+  clearWorkspace();
   const conn = await getConnection(connectionId);
   if (!conn) {
     logger.warn({ connectionId }, 'connection not found; skipping sync');
     return;
   }
+  enterWorkspace({ workspaceId: conn.workspaceId || DEFAULT_WORKSPACE_ID, role: 'owner' });
   if (conn.status !== 'active') {
     logger.info({ connectionId, status: conn.status }, 'connection not active; skipping sync');
     return;

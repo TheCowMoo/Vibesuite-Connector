@@ -1,21 +1,25 @@
 import { env } from '../config/env';
 import { logger } from '../lib/logger';
 import { inc } from '../lib/metrics';
-import { listCampaigns } from '../domain/campaignStore';
+import { listAllCampaigns, listCampaigns } from '../domain/campaignStore';
 import { queueLength } from '../domain/campaignStore';
 import { getSenderGauge, getSenderProfile } from '../domain/senderStore';
 import { finalizeIfDone, redistributeStranded, sendFromSender, startCampaign, endCampaign, markBatchRound } from '../domain/campaignDispatch';
 import { campaignTickAction } from '../domain/campaignLifecycle';
 import { eventStartEpoch } from '../domain/invite';
+import { campaignVariants } from '../domain/campaignVariants';
 import { saveCampaign } from '../domain/campaignStore';
 import {
   allocateBatch,
   dueForNextBatch,
   jitterDelay,
   orderClaims,
+  senderBatchDue,
   senderReadiness,
   type SenderClaim,
 } from '../domain/campaignSchedule';
+import { runInWorkspace } from '../domain/workspaceContext';
+import { DEFAULT_WORKSPACE_ID } from '../domain/workspace';
 
 export interface MailboxTickResult {
   connectionId: string;
@@ -35,10 +39,8 @@ export interface TickResult {
   campaigns: string[];
 }
 
-async function activeCampaigns(now = Date.now()) {
-  return (await listCampaigns()).filter(
-    (c) => c.status === 'active' && (!c.nextBatchAt || c.nextBatchAt <= now),
-  );
+async function activeCampaigns() {
+  return (await listCampaigns()).filter((c) => c.status === 'active');
 }
 
 /**
@@ -48,12 +50,13 @@ async function activeCampaigns(now = Date.now()) {
  */
 async function runMailbox(connectionId: string, now: Date, ignoreDelay: boolean): Promise<MailboxTickResult> {
   const base: MailboxTickResult = { connectionId, sent: 0, failed: 0, campaigns: [], sentByCampaign: {} };
-  const active = await activeCampaigns(now.getTime());
+  const active = await activeCampaigns();
 
   const claims: SenderClaim[] = [];
   for (const camp of active) {
     const ps = camp.senders.find((s) => s.connectionId === connectionId);
     if (!ps || !ps.enabled) continue;
+    if (!senderBatchDue(camp, ps, now.getTime())) continue;
     const queued = await queueLength(camp.id, connectionId);
     if (queued > 0) claims.push({ campaignId: camp.id, campaignPriority: ps.priority ?? 5, createdAt: camp.createdAt, queued });
   }
@@ -90,7 +93,11 @@ async function runMailbox(connectionId: string, now: Date, ignoreDelay: boolean)
     const ps = camp && camp.senders.find((s) => s.connectionId === connectionId);
     if (!camp || !ps) continue;
 
-    const cap = camp.eventBatchSize && camp.eventBatchSize > 0 ? camp.eventBatchSize : Number.MAX_SAFE_INTEGER;
+    const perVariantSize =
+      camp.batchSizeMode === 'per_variant' && camp.eventBatchSize
+        ? camp.eventBatchSize * Math.max(1, campaignVariants(camp).length)
+        : camp.eventBatchSize;
+    const cap = perVariantSize && perVariantSize > 0 ? perVariantSize : Number.MAX_SAFE_INTEGER;
     const take = Math.min(budget[claim.campaignId] ?? 0, cap);
     if (take <= 0) continue;
 
@@ -99,6 +106,7 @@ async function runMailbox(connectionId: string, now: Date, ignoreDelay: boolean)
     failed += res.failed;
     if (res.sent) sentByCampaign[camp.id] = (sentByCampaign[camp.id] ?? 0) + res.sent;
     if (res.sent || res.failed) campaigns.push(camp.id);
+    if (res.sent > 0) await markBatchRound(camp.id, connectionId, now.getTime());
   }
 
   return {
@@ -118,40 +126,44 @@ async function runMailbox(connectionId: string, now: Date, ignoreDelay: boolean)
  * scheduled campaign whose audience turns out to be empty is paused with `lastError` rather than
  * being retried silently on every tick.
  */
+async function applyLifecycleCampaign(camp: Awaited<ReturnType<typeof listCampaigns>>[number], now: Date): Promise<void> {
+  // A batched campaign cannot usefully invite people after its event has begun.
+  if (camp.eventBatchSize && (camp.status === 'active' || camp.status === 'scheduled')) {
+    const start = eventStartEpoch(camp.event.start, camp.event.timeZone);
+    if (start !== null && now.getTime() >= start) {
+      await endCampaign(camp.id, 'Stopped at the event start');
+      logger.info({ campaignId: camp.id }, 'campaign ended at its event start');
+      return;
+    }
+  }
+
+  const action = campaignTickAction(camp, now.getTime());
+
+  if (action === 'activate') {
+    try {
+      await startCampaign(camp.id);
+      logger.info({ campaignId: camp.id }, 'scheduled campaign activated');
+    } catch (err) {
+      const msg = (err as Error).message;
+      camp.status = 'paused';
+      camp.lastError = `Could not start on schedule: ${msg}`;
+      await saveCampaign(camp);
+      logger.warn({ campaignId: camp.id, err: msg }, 'scheduled campaign could not start; paused for review');
+    }
+    return;
+  }
+
+  if (action === 'end') {
+    await endCampaign(camp.id, 'Stopped at the send-by time');
+    logger.info({ campaignId: camp.id }, 'campaign ended at its send-by time');
+  }
+}
+
 async function applyLifecycle(now: Date): Promise<void> {
-  const camps = await listCampaigns();
-
+  const camps = await listAllCampaigns();
   for (const camp of camps) {
-    // A batched campaign cannot usefully invite people after its event has begun.
-    if (camp.eventBatchSize && (camp.status === 'active' || camp.status === 'scheduled')) {
-      const start = eventStartEpoch(camp.event.start, camp.event.timeZone);
-      if (start !== null && now.getTime() >= start) {
-        await endCampaign(camp.id, 'Stopped at the event start');
-        logger.info({ campaignId: camp.id }, 'campaign ended at its event start');
-        continue;
-      }
-    }
-
-    const action = campaignTickAction(camp, now.getTime());
-
-    if (action === 'activate') {
-      try {
-        await startCampaign(camp.id);
-        logger.info({ campaignId: camp.id }, 'scheduled campaign activated');
-      } catch (err) {
-        const msg = (err as Error).message;
-        camp.status = 'paused';
-        camp.lastError = `Could not start on schedule: ${msg}`;
-        await saveCampaign(camp);
-        logger.warn({ campaignId: camp.id, err: msg }, 'scheduled campaign could not start; paused for review');
-      }
-      continue;
-    }
-
-    if (action === 'end') {
-      await endCampaign(camp.id, 'Stopped at the send-by time');
-      logger.info({ campaignId: camp.id }, 'campaign ended at its send-by time');
-    }
+    const workspaceId = camp.workspaceId || DEFAULT_WORKSPACE_ID;
+    await runInWorkspace({ workspaceId, role: 'owner' }, () => applyLifecycleCampaign(camp, now));
   }
 }
 
@@ -162,7 +174,7 @@ export async function runCampaignTick(options: { now?: Date } = {}): Promise<Tic
   // Lifecycle first, so the send pass only sees campaigns that should actually be sending.
   await applyLifecycle(now);
 
-  const active = await activeCampaigns(now.getTime());
+  const active = (await listAllCampaigns()).filter((campaign) => campaign.status === 'active');
   if (!active.length) return { mailboxes: 0, sent: 0, failed: 0, redistributed: 0, campaigns: [] };
 
   const mailboxes = new Set<string>();
@@ -181,7 +193,11 @@ export async function runCampaignTick(options: { now?: Date } = {}): Promise<Tic
 
   for (const connectionId of mailboxes) {
     try {
-      const res = await runMailbox(connectionId, now, false);
+      const mailboxCampaign = active.find((camp) =>
+        camp.senders.some((sender) => sender.connectionId === connectionId && sender.enabled));
+      const workspaceId = mailboxCampaign?.workspaceId || DEFAULT_WORKSPACE_ID;
+      const res = await runInWorkspace({ workspaceId, role: 'owner' }, () =>
+        runMailbox(connectionId, now, false));
       sent += res.sent;
       failed += res.failed;
       if (res.sentByCampaign) {
@@ -200,20 +216,11 @@ export async function runCampaignTick(options: { now?: Date } = {}): Promise<Tic
     }
   }
 
-  // Close a batched round only when something actually went out; a failed round retries next tick.
-  for (const [campaignId, count] of Object.entries(sentByCampaign)) {
-    if (count <= 0) continue;
-    try {
-      await markBatchRound(campaignId, now.getTime());
-    } catch (err) {
-      logger.error({ campaignId, err: (err as Error).message }, 'failed to close campaign batch round');
-    }
-  }
-
   let redistributed = 0;
   for (const camp of active) {
     try {
-      redistributed += await redistributeStranded(camp);
+      const workspaceId = camp.workspaceId || DEFAULT_WORKSPACE_ID;
+      redistributed += await runInWorkspace({ workspaceId, role: 'owner' }, () => redistributeStranded(camp));
     } catch (err) {
       logger.error({ campaignId: camp.id, err: (err as Error).message }, 'redistribution failed');
     }
@@ -221,7 +228,8 @@ export async function runCampaignTick(options: { now?: Date } = {}): Promise<Tic
 
   for (const camp of active) {
     try {
-      await finalizeIfDone(camp.id);
+      const workspaceId = camp.workspaceId || DEFAULT_WORKSPACE_ID;
+      await runInWorkspace({ workspaceId, role: 'owner' }, () => finalizeIfDone(camp.id));
     } catch (err) {
       logger.error({ campaignId: camp.id, err: (err as Error).message }, 'campaign finalize failed');
     }

@@ -6,7 +6,9 @@ import {
   dismissRecommendation,
   getAdvisorState,
 } from '../../domain/advisor';
+import { clampAdvisorDays } from '../../domain/advisorPeriod';
 import { getAuthUser, requireRole } from '../middleware/requireAuth';
+import { requireWorkspaceFeature } from '../middleware/workspacePlan';
 
 function actorOf(req: unknown): string | undefined {
   const user = getAuthUser(req as never) as { email?: string } | undefined;
@@ -16,11 +18,13 @@ function actorOf(req: unknown): string | undefined {
 export async function advisorRoutes(app: FastifyInstance): Promise<void> {
   const guard = { preHandler: requireRole('owner', 'admin') };
 
-  app.get('/api/advisor', async () => getAdvisorState());
+  app.get('/api/advisor', guard, async () => getAdvisorState());
 
-  app.post('/api/advisor/analyze', guard, async (_req, reply) => {
+  app.post('/api/advisor/analyze', guard, async (req, reply) => {
+    if (!(await requireWorkspaceFeature(req, reply, 'ai'))) return;
+    const body = (req.body || {}) as { days?: unknown };
     try {
-      return { ok: true, analysis: await analyzeAdvisor() };
+      return { ok: true, analysis: await analyzeAdvisor({ days: clampAdvisorDays(body.days) }) };
     } catch (err) {
       reply.code(400).send({ error: (err as Error).message });
       return;
@@ -48,6 +52,7 @@ export async function advisorRoutes(app: FastifyInstance): Promise<void> {
 
   /** Grounded, ephemeral — grounded on the stored snapshot, never persisted. */
   app.post('/api/advisor/ask', guard, async (req, reply) => {
+    if (!(await requireWorkspaceFeature(req, reply, 'ai'))) return;
     const body = (req.body || {}) as { question?: string };
     try {
       return { ok: true, ...(await askAdvisor(String(body.question ?? ''))) };

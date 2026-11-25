@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { redis } from '../queue/connection';
 import { REDIS_KEYS } from '../config/constants';
 import { listDataRows } from './listSegment';
+import { currentWorkspaceId, recordVisible, workspaceForWrite } from './workspaceContext';
 
 export interface ListRecord {
   id: string;
+  workspaceId?: string;
   name: string;
   content: string;
   criteria: string;
@@ -17,6 +19,7 @@ export interface ListRecord {
 
 export interface ListSummary {
   id: string;
+  workspaceId?: string;
   name: string;
   criteria: string;
   hasResult: boolean;
@@ -28,6 +31,7 @@ export interface ListSummary {
 function summaryFor(rec: ListRecord): ListSummary {
   return {
     id: rec.id,
+    workspaceId: rec.workspaceId,
     name: rec.name,
     criteria: rec.criteria,
     hasResult: rec.result != null,
@@ -44,8 +48,10 @@ export async function createList(
   rowCount?: number,
 ): Promise<ListRecord> {
   const now = Date.now();
+  const workspaceId = workspaceForWrite();
   const rec: ListRecord = {
     id: randomUUID(),
+    workspaceId,
     name,
     content,
     criteria,
@@ -57,6 +63,7 @@ export async function createList(
   await redis
     .multi()
     .sadd(REDIS_KEYS.listsIndex(), rec.id)
+    .sadd(REDIS_KEYS.workspaceLists(workspaceId), rec.id)
     .set(REDIS_KEYS.list(rec.id), JSON.stringify(rec))
     .hset(REDIS_KEYS.listsSummary(), rec.id, JSON.stringify(summaryFor(rec)))
     .exec();
@@ -75,7 +82,13 @@ function parseSummary(raw: string | undefined): ListSummary | null {
 }
 
 export async function listLists(): Promise<ListSummary[]> {
-  const ids = await redis.smembers(REDIS_KEYS.listsIndex());
+  const workspaceId = currentWorkspaceId();
+  let ids = workspaceId
+    ? await redis.smembers(REDIS_KEYS.workspaceLists(workspaceId))
+    : await redis.smembers(REDIS_KEYS.listsIndex());
+  if (workspaceId === 'default') {
+    ids = await redis.smembers(REDIS_KEYS.listsIndex());
+  }
   if (!ids.length) return [];
 
   const stored = await redis.hgetall(REDIS_KEYS.listsSummary());
@@ -83,8 +96,8 @@ export async function listLists(): Promise<ListSummary[]> {
   const missing: string[] = [];
   for (const id of ids) {
     const summary = parseSummary(stored[id]);
-    if (summary) byId.set(id, summary);
-    else missing.push(id);
+    if (summary && recordVisible(summary.workspaceId)) byId.set(id, summary);
+    else if (!summary) missing.push(id);
   }
 
   // Lists created before the summary hash existed still need one full read to backfill.
@@ -106,6 +119,7 @@ export async function getList(id: string): Promise<ListRecord | null> {
   if (!raw) return null;
   try {
     const rec = JSON.parse(raw) as ListRecord;
+    if (!recordVisible(rec.workspaceId)) return null;
     if (rec.rowCount == null) rec.rowCount = listDataRows(rec.content).length;
     return rec;
   } catch {
@@ -126,10 +140,12 @@ export async function saveListResult(id: string, result: unknown): Promise<void>
 }
 
 export async function deleteList(id: string): Promise<void> {
-  await redis
+  const rec = await getList(id);
+  const multi = redis
     .multi()
     .srem(REDIS_KEYS.listsIndex(), id)
     .del(REDIS_KEYS.list(id))
-    .hdel(REDIS_KEYS.listsSummary(), id)
-    .exec();
+    .hdel(REDIS_KEYS.listsSummary(), id);
+  if (rec?.workspaceId) multi.srem(REDIS_KEYS.workspaceLists(rec.workspaceId), id);
+  await multi.exec();
 }

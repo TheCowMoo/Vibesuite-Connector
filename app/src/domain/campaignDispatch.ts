@@ -27,6 +27,7 @@ import {
   clearRecipients,
   getCampaign,
   getCampaignVariantMap,
+  listAllCampaigns,
   markCampaignTestEvent,
   popQueue,
   pushQueue,
@@ -41,11 +42,19 @@ import {
   tryClaimRecipient,
 } from './campaignStore';
 import { allocateEmails, type Campaign, type CampaignSender, type RecipientRecord } from './campaign';
-import { assignVariants, campaignVariants, groupEmailsByVariant } from './campaignVariants';
+import { assignVariants, campaignVariants, capVariantGroups, groupEmailsByVariant } from './campaignVariants';
 import { startBlockedByDeadline } from './campaignLifecycle';
-import { blockedSendReasons, dueForNextBatch, senderCanProgress, senderReadiness } from './campaignSchedule';
+import {
+  blockedSendReasons,
+  dueForNextBatch,
+  senderBatchAt,
+  senderBatchDue,
+  senderCanProgress,
+  senderReadiness,
+} from './campaignSchedule';
 import { describeSendError, isGoogleAuthExpired } from './campaignSendError';
 import { variantJoinUrl } from './joinLink';
+import { bumpWorkspaceUsage, getWorkspace, getWorkspaceUsage } from './workspaceStore';
 import { applyVerificationPolicy, type VerificationSummary } from './emailVerificationPolicy';
 import { loadListVerificationResults, snapshotCampaignVerification } from './emailVerificationLookup';
 import { clearCampaignVerification } from './listVerificationStore';
@@ -71,6 +80,18 @@ export async function startCampaign(
 }> {
   const camp = await getCampaign(id);
   if (!camp) throw new Error('campaign not found');
+  if (camp.workspaceId) {
+    const workspace = await getWorkspace(camp.workspaceId);
+    if (!workspace) throw new Error('workspace not found');
+    const active = (await listAllCampaigns()).filter(
+      (other) => other.workspaceId === camp.workspaceId && other.status === 'active' && other.id !== camp.id,
+    );
+    if (active.length >= workspace.plan.limits.maxActiveCampaigns) {
+      throw new Error(
+        `This workspace can run ${workspace.plan.limits.maxActiveCampaigns} active campaigns on the ${workspace.plan.tier} plan.`,
+      );
+    }
+  }
 
   // Freezing an audience for a campaign that is already out of time would queue work the next tick
   // immediately throws away; refusing up front tells the operator what to fix instead.
@@ -140,6 +161,15 @@ export async function startCampaign(
   camp.status = 'active';
   camp.startedAt = Date.now();
   camp.completedAt = undefined;
+  // A fresh run starts with no account between rounds. The campaign-level field is the legacy gate;
+  // per-account timers take over as each mailbox completes its first round.
+  camp.senders = camp.senders.map((sender) => ({
+    ...sender,
+    lastBatchAt: undefined,
+    nextBatchAt: undefined,
+  }));
+  camp.lastBatchAt = undefined;
+  camp.nextBatchAt = undefined;
   // The start time has been consumed — whether the scheduler fired it or an operator pressed
   // "Begin now" early — so it must not linger and describe a start that already happened.
   camp.scheduledStartAt = undefined;
@@ -164,6 +194,8 @@ export interface SenderBatchResult {
   remaining: number;
   skipped: boolean;
   reason?: string;
+  /** Set when the account is between batched rounds. */
+  nextBatchAt?: number;
 }
 
 export interface BatchBlock {
@@ -183,6 +215,18 @@ export interface BatchResult {
 export interface SendOptions {
   /** Operators pressing "send now" skip the inter-batch pacing delay. */
   ignoreDelay?: boolean;
+}
+
+/**
+ * Every automatic batch and manual send draws from the workspace's monthly invitation allowance.
+ * The scheduler runs outside a request context, so this uses the campaign's own workspace id.
+ */
+async function workspaceInvitationHeadroom(camp: Campaign): Promise<number> {
+  if (!camp.workspaceId) return Number.MAX_SAFE_INTEGER;
+  const workspace = await getWorkspace(camp.workspaceId);
+  if (!workspace) return 0;
+  const usage = await getWorkspaceUsage(camp.workspaceId);
+  return Math.max(0, workspace.plan.limits.monthlyInvitations - usage.invitationsSent);
 }
 
 /**
@@ -223,13 +267,24 @@ export async function sendFromSender(
     return { connectionId: ps.connectionId, sent: 0, failed: 0, remaining: queued, skipped: true, reason: 'inter-batch delay' };
   }
 
-  const allowance = Math.min(
-    readiness.allowance,
-    camp.eventBatchSize && camp.eventBatchSize > 0 ? Math.min(maxCount, camp.eventBatchSize) : maxCount,
-    queued,
-  );
+  const variants = campaignVariants(camp);
+  const fallbackVariant = variants[0].id;
+  const activeVariants = new Set(variants.map((v) => v.id));
+  const perVariantLimit =
+    camp.batchSizeMode === 'per_variant' && camp.eventBatchSize && camp.eventBatchSize > 0
+      ? camp.eventBatchSize
+      : undefined;
+  // In per-variant mode each active variant gets its own event of `eventBatchSize`; the account's
+  // claim must be large enough for all of them, bounded by the mailbox's daily headroom and the
+  // campaign's share of a shared mailbox.
+  const batchCap = perVariantLimit
+    ? perVariantLimit * Math.max(1, variants.length)
+    : camp.eventBatchSize && camp.eventBatchSize > 0
+      ? camp.eventBatchSize
+      : maxCount;
+  const allowance = Math.min(readiness.allowance, maxCount, batchCap, queued, await workspaceInvitationHeadroom(camp));
   if (allowance <= 0) {
-    return { connectionId: ps.connectionId, sent: 0, failed: 0, remaining: queued, skipped: true, reason: 'nothing queued' };
+    return { connectionId: ps.connectionId, sent: 0, failed: 0, remaining: queued, skipped: true, reason: 'nothing queued or workspace invitation limit reached' };
   }
 
   const session = await campaignSession(camp);
@@ -239,14 +294,23 @@ export async function sendFromSender(
 
   {
     const popped = await popQueue(campaignId, ps.connectionId, allowance);
-    const variants = campaignVariants(camp);
-    const fallbackVariant = variants[0].id;
-    const activeVariants = new Set(variants.map((v) => v.id));
     const variantByEmail = await getCampaignVariantMap(campaignId, popped);
+
+    // In per-variant mode, cap each variant at the configured event size before claiming. The excess
+    // goes back to the queue, so a two-variant campaign sends 300 + 300 rather than silently 150 + 150.
+    let candidates = popped;
+    if (perVariantLimit) {
+      const capped = capVariantGroups(
+        groupEmailsByVariant(popped, variantByEmail, fallbackVariant, variants),
+        perVariantLimit,
+      );
+      if (capped.excess.length) await requeueFront(campaignId, ps.connectionId, capped.excess);
+      candidates = Array.from(capped.selected.values()).flat();
+    }
 
     // Claim first — a recipient is only ever invited once per campaign.
     const claimed: string[] = [];
-    for (const email of popped) {
+    for (const email of candidates) {
       const raw = variantByEmail[email.trim().toLowerCase()];
       const variant = (raw && activeVariants.has(raw as typeof fallbackVariant) ? raw : fallbackVariant) as typeof fallbackVariant;
       if (await tryClaimRecipient(campaignId, email)) claimed.push(email);
@@ -254,7 +318,7 @@ export async function sendFromSender(
     }
 
     // Each variant gets its own event(s): Google Calendar has one summary/description per event.
-    // `eventBatchSize` is the total for this account this round, split across the variant groups.
+    // `per_account` splits the round across variants; `per_variant` already capped each group.
     const grouped = groupEmailsByVariant(claimed, variantByEmail, fallbackVariant, variants);
     let sent = 0;
     let failed = 0;
@@ -360,6 +424,9 @@ export async function sendFromSender(
       state.lastSentAt = Date.now();
     }
     await saveSenderState(ps.connectionId, state);
+    if (sent > 0 && camp.workspaceId) {
+      await bumpWorkspaceUsage(camp.workspaceId, 'invitationsSent', sent);
+    }
 
     return {
       connectionId: ps.connectionId,
@@ -493,7 +560,9 @@ export async function redistributeStranded(camp: Campaign): Promise<number> {
 export async function sendCampaignBatch(campaignId: string): Promise<BatchResult> {
   const camp = await getCampaign(campaignId);
   if (!camp) throw new Error('campaign not found');
-  if (camp.status !== 'active') throw new Error('campaign is not active');
+  // Paused campaigns can still run a manual batch; their queues are untouched and the campaign stays
+  // paused afterwards. Only terminal states and drafts are refused.
+  if (camp.status !== 'active' && camp.status !== 'paused') throw new Error('campaign is not active');
 
   // A manual batch must respect the stop time too, otherwise it can slip invitations out between the
   // deadline passing and the next scheduler tick ending the campaign.
@@ -501,9 +570,6 @@ export async function sendCampaignBatch(campaignId: string): Promise<BatchResult
   if (deadlineError) throw new Error(deadlineError);
 
   if (camp.eventBatchSize) {
-    if (camp.nextBatchAt && camp.nextBatchAt > Date.now()) {
-      throw new Error(`this campaign is between batches — the next round opens at ${new Date(camp.nextBatchAt).toISOString()}`);
-    }
     const eventStart = eventStartEpoch(camp.event.start, camp.event.timeZone);
     if (eventStart !== null && Date.now() >= eventStart) {
       throw new Error('the event has already started — an invitation would arrive too late');
@@ -517,8 +583,10 @@ export async function sendCampaignBatch(campaignId: string): Promise<BatchResult
   const perSender: SenderBatchResult[] = [];
   let sent = 0;
   let failed = 0;
+  const now = Date.now();
   // `sendFromSender` caps this at the account's daily headroom; a batched campaign also caps it at
-  // `eventBatchSize`. Passing a huge number here means "use the allowance", not "send everything".
+  // `eventBatchSize` (or `eventBatchSize × variants` in per-variant mode). Passing a huge number here
+  // means "use the allowance", not "send everything".
   const limit = Number.MAX_SAFE_INTEGER;
 
   for (const ps of camp.senders) {
@@ -536,13 +604,26 @@ export async function sendCampaignBatch(campaignId: string): Promise<BatchResult
       }
       continue;
     }
+    if (!senderBatchDue(camp, ps, now)) {
+      const remaining = await queueLength(campaignId, ps.connectionId);
+      const at = senderBatchAt(camp, ps);
+      perSender.push({
+        connectionId: ps.connectionId,
+        sent: 0,
+        failed: 0,
+        remaining,
+        skipped: true,
+        reason: at ? `next round opens at ${new Date(at).toISOString()}` : 'waiting for the next round',
+        nextBatchAt: at,
+      });
+      continue;
+    }
     const res = await sendFromSender(camp, ps, limit, { ignoreDelay: true });
     perSender.push(res);
     sent += res.sent;
     failed += res.failed;
+    if (res.sent > 0) await markBatchRound(campaignId, ps.connectionId, now);
   }
-
-  if (sent > 0) await markBatchRound(campaignId);
 
   const completed = await finalizeIfDone(campaignId);
   let blocked: BatchBlock[] = [];
@@ -557,16 +638,19 @@ export async function sendCampaignBatch(campaignId: string): Promise<BatchResult
 }
 
 /**
- * Close a batched campaign's round: the next send pass will skip it until the delay expires.
+ * Close one mailbox's batched round: that sender's next pass waits for the delay.
  *
- * Called by the scheduler after a tick that actually sent something, and by the manual "Send a batch"
- * action, so both paths respect the same interval.
+ * Per-account timers are deliberate. One mailbox sending its round must not delay another mailbox,
+ * and a blocked mailbox must not consume its day just because a sibling sent.
  */
-export async function markBatchRound(campaignId: string, now = Date.now()): Promise<void> {
+export async function markBatchRound(campaignId: string, connectionId: string, now = Date.now()): Promise<void> {
   const camp = await getCampaign(campaignId);
-  if (!camp || !camp.eventBatchSize || !camp.batchDelayMinutes) return;
-  camp.lastBatchAt = now;
-  camp.nextBatchAt = now + camp.batchDelayMinutes * 60_000;
+  if (!camp || !camp.eventBatchSize) return;
+  const sender = camp.senders.find((s) => s.connectionId === connectionId);
+  if (!sender) return;
+  sender.lastBatchAt = now;
+  const delay = camp.batchDelayMinutes ?? 0;
+  sender.nextBatchAt = delay > 0 ? now + delay * 60_000 : now;
   await saveCampaign(camp);
 }
 

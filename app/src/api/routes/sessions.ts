@@ -14,6 +14,8 @@ import { getProvider } from '../../video';
 import { normalizeZoomCallId } from '../../video/zoomId';
 import type { SessionType, VideoProvider } from '../../video/types';
 import { getConnection } from '../../domain/connectionStore';
+import { getInvite } from '../../domain/inviteStore';
+import { getList } from '../../domain/listStore';
 import { snapshotAttendanceActions } from '../../domain/attendanceActions';
 import {
   parseAttendanceActionSettings,
@@ -117,6 +119,19 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
       } catch {
         /* leave it blank; the dispatcher still has its synthesised fallback */
       }
+    }
+
+    if (b.connectionId && !(await getConnection(b.connectionId))) {
+      reply.code(400).send({ error: 'the selected Google account is not available in this workspace' });
+      return;
+    }
+    if (b.inviteId && !(await getInvite(b.inviteId))) {
+      reply.code(400).send({ error: 'that invitation is not available in this workspace' });
+      return;
+    }
+    if (b.listId && !(await getList(b.listId))) {
+      reply.code(400).send({ error: 'that contact list is not available in this workspace' });
+      return;
     }
 
     const actionConnectionId = b.attendanceActionConnectionId || b.connectionId;

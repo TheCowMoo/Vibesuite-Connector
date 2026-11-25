@@ -7,6 +7,8 @@ import { randomToken, sha256 } from '../lib/tokens';
 import { passwordProblems } from './passwordPolicy';
 import { canAssignRole, canManageUser, roleDeniedMessage } from './userRoles';
 import { renderPasswordResetEmail } from './passwordResetEmail';
+import { ensureDefaultWorkspace, addWorkspaceMember, appendWorkspaceAudit, getWorkspace, getWorkspaceMember } from './workspaceStore';
+import { DEFAULT_WORKSPACE_ID } from './workspace';
 import {
   countUsers,
   createInvite,
@@ -149,6 +151,11 @@ export async function acceptInvite(token: string, name: string, password: string
     passwordHash: hashPassword(password),
     createdBy: invite.invitedBy,
   });
+  const workspaceId = invite.workspaceId || DEFAULT_WORKSPACE_ID;
+  if (workspaceId === DEFAULT_WORKSPACE_ID) await ensureDefaultWorkspace();
+  const workspace = await getWorkspace(workspaceId);
+  if (!workspace) throw new Error('that workspace no longer exists');
+  await addWorkspaceMember(workspaceId, user.id, invite.role, invite.invitedBy);
   invite.acceptedAt = Date.now();
   await saveInvite(invite);
   await pushAudit({ at: Date.now(), actor: user.email, action: 'invite_accepted', detail: invite.emailLower });
@@ -233,9 +240,9 @@ export async function requestPasswordReset(
   return { requested: true, delivery, expiresAt: reset.expiresAt };
 }
 
-async function assertCanManage(actor: UserRecord, target: UserRecord): Promise<void> {
+async function assertCanManage(actor: UserRecord, target: UserRecord, targetRole: UserRole = target.role): Promise<void> {
   if (actor.id === target.id) throw new Error('use the account menu to manage your own account');
-  if (!canManageUser(actor.role, target.role)) throw new Error(roleDeniedMessage(actor.role));
+  if (!canManageUser(actor.role, targetRole)) throw new Error(roleDeniedMessage(actor.role));
 }
 
 /**
@@ -247,6 +254,7 @@ export async function createAdminPasswordReset(
   userId: string,
   baseUrl: string,
   sendEmail: boolean,
+  targetRole?: UserRole,
 ): Promise<{
   resetUrl: string;
   expiresAt: number;
@@ -254,7 +262,7 @@ export async function createAdminPasswordReset(
 }> {
   const target = await getUser(userId);
   if (!target) throw new Error('user not found');
-  await assertCanManage(actor, target);
+  await assertCanManage(actor, target, targetRole);
   if (target.status !== 'active') throw new Error('enable the account before resetting its password');
 
   const reset = await issuePasswordReset(target, baseUrl);
@@ -300,10 +308,14 @@ export async function resetPassword(token: string, newPassword: string): Promise
   return user;
 }
 
-export async function revokeUserSessions(actor: UserRecord, userId: string): Promise<void> {
+export async function revokeUserSessions(
+  actor: UserRecord,
+  userId: string,
+  targetRole?: UserRole,
+): Promise<void> {
   const target = await getUser(userId);
   if (!target) throw new Error('user not found');
-  await assertCanManage(actor, target);
+  await assertCanManage(actor, target, targetRole);
   await deleteUserLogins(target.id);
   await pushAudit({
     at: Date.now(),
@@ -318,6 +330,7 @@ export interface InviteResult {
   inviteUrl: string;
   /** Which channel actually delivered it, and why if it did not. */
   webhook: SystemEmailResult;
+  addedExisting?: boolean;
 }
 
 export function inviteUrlFor(token: string, baseUrl: string): string {
@@ -351,6 +364,8 @@ function formatExpiryWithTime(ms: number): string {
  */
 export async function deliverInvite(invite: InviteRecord, inviteUrl: string): Promise<SystemEmailResult> {
   const settings = await resolveSystemEmailSettings();
+  const workspace = invite.workspaceId ? await getWorkspace(invite.workspaceId) : null;
+  const invitedBy = workspace?.branding.fromName || invite.invitedBy;
   const template = {
     subject: settings.subjectTemplate || DEFAULT_INVITE_TEMPLATE.subject,
     body: settings.bodyTemplate || DEFAULT_INVITE_TEMPLATE.body,
@@ -360,7 +375,7 @@ export async function deliverInvite(invite: InviteRecord, inviteUrl: string): Pr
     name: invite.name || invite.email,
     email: invite.email,
     role: invite.role,
-    invitedBy: invite.invitedBy,
+    invitedBy,
     expiresAt: formatExpiry(invite.expiresAt),
     inviteUrl,
   });
@@ -373,6 +388,7 @@ export async function deliverInvite(invite: InviteRecord, inviteUrl: string): Pr
     text: rendered.text,
     webhookPayload: {
       type: 'team_invite',
+      workspace: workspace?.name ?? null,
       email: invite.email,
       name: invite.name ?? null,
       role: invite.role,
@@ -392,6 +408,7 @@ export async function createTeamInvite(input: {
   invitedBy: string;
   actorRole: UserRole;
   baseUrl: string;
+  workspaceId: string;
 }): Promise<InviteResult> {
   if (!canAssignRole(input.actorRole, input.role)) {
     throw new Error(
@@ -400,10 +417,40 @@ export async function createTeamInvite(input: {
         : roleDeniedMessage(input.actorRole),
     );
   }
-  if (await getUserByEmail(input.email)) throw new Error('a user with that email already exists');
+  const workspace = await getWorkspace(input.workspaceId);
+  if (!workspace) throw new Error('workspace not found');
+
+  // Existing users can be added to another workspace without a second account.
+  const existing = await getUserByEmail(input.email);
+  if (existing) {
+    const already = await getWorkspaceMember(input.workspaceId, existing.id);
+    if (already?.status === 'active') throw new Error('that person is already in this workspace');
+    const member = await addWorkspaceMember(input.workspaceId, existing.id, input.role, input.invitedBy);
+    await pushAudit({ at: Date.now(), actor: input.invitedBy, action: 'workspace_member_added', detail: existing.email });
+    return {
+      invite: {
+        id: `existing-${member.workspaceId}-${existing.id}`,
+        workspaceId: input.workspaceId,
+        email: existing.email,
+        emailLower: existing.emailLower,
+        name: existing.name,
+        role: input.role,
+        token: '',
+        tokenHash: '',
+        invitedBy: input.invitedBy,
+        createdAt: Date.now(),
+        expiresAt: Date.now(),
+        acceptedAt: Date.now(),
+      },
+      inviteUrl: '',
+      webhook: { ok: true, via: 'none', detail: 'existing user added to workspace' },
+      addedExisting: true,
+    };
+  }
 
   const token = randomToken(32);
   const invite = await createInvite({
+    workspaceId: input.workspaceId,
     email: input.email,
     name: input.name,
     role: input.role,
@@ -415,6 +462,12 @@ export async function createTeamInvite(input: {
 
   const inviteUrl = inviteUrlFor(token, input.baseUrl);
   await pushAudit({ at: Date.now(), actor: input.invitedBy, action: 'invite_created', detail: invite.email });
+  await appendWorkspaceAudit(input.workspaceId, {
+    at: Date.now(),
+    actor: input.invitedBy,
+    action: 'invite_created',
+    detail: invite.email,
+  });
   const webhook = await deliverInvite(invite, inviteUrl);
   return { invite, inviteUrl, webhook };
 }
@@ -422,9 +475,11 @@ export async function createTeamInvite(input: {
 export async function listTeamInvites(
   baseUrl: string,
   viewerRole: UserRole = 'owner',
+  workspaceId: string = DEFAULT_WORKSPACE_ID,
 ): Promise<Array<InviteRecord & { inviteUrl: string }>> {
   const invites = await listInvites();
   return invites
+    .filter((i) => (i.workspaceId || DEFAULT_WORKSPACE_ID) === workspaceId)
     .filter((i) => canManageUser(viewerRole, i.role))
     .map((i) => ({ ...i, inviteUrl: inviteUrlFor(i.token, baseUrl) }));
 }
@@ -432,12 +487,20 @@ export async function listTeamInvites(
 export async function revokeInvite(
   id: string,
   actor: Pick<UserRecord, 'email' | 'role'>,
+  workspaceId: string = DEFAULT_WORKSPACE_ID,
 ): Promise<boolean> {
   const invite = await getInvite(id);
   if (!invite) return false;
+  if ((invite.workspaceId || DEFAULT_WORKSPACE_ID) !== workspaceId) return false;
   if (!canManageUser(actor.role, invite.role)) throw new Error(roleDeniedMessage(actor.role));
   await deleteInvite(id);
   await pushAudit({ at: Date.now(), actor: actor.email, action: 'invite_revoked', detail: invite.email });
+  await appendWorkspaceAudit(workspaceId, {
+    at: Date.now(),
+    actor: actor.email,
+    action: 'invite_revoked',
+    detail: invite.email,
+  });
   return true;
 }
 
@@ -445,13 +508,21 @@ export async function resendInvite(
   id: string,
   baseUrl: string,
   actor: Pick<UserRecord, 'email' | 'role'>,
+  workspaceId: string = DEFAULT_WORKSPACE_ID,
 ): Promise<InviteResult | null> {
   const invite = await getInvite(id);
   if (!invite) return null;
+  if ((invite.workspaceId || DEFAULT_WORKSPACE_ID) !== workspaceId) return null;
   if (!canManageUser(actor.role, invite.role)) throw new Error(roleDeniedMessage(actor.role));
   const inviteUrl = inviteUrlFor(invite.token, baseUrl);
   const webhook = await deliverInvite(invite, inviteUrl);
   await pushAudit({ at: Date.now(), actor: actor.email, action: 'invite_resent', detail: invite.email });
+  await appendWorkspaceAudit(workspaceId, {
+    at: Date.now(),
+    actor: actor.email,
+    action: 'invite_resent',
+    detail: invite.email,
+  });
   return { invite, inviteUrl, webhook };
 }
 

@@ -308,7 +308,7 @@ Rule of thumb:
 | `unknown channel`                                     | Channel not persisted — re-run bootstrap for that connection                              |
 | `410` in worker logs                                  | Expired `syncToken` — handled automatically (reset + full sync)                           |
 | OAuth callback `invalid state`                        | State expired (>10 min) or mismatched — restart the OAuth flow                            |
-| `413 Content Too Large` on a list upload              | Upload exceeds the 25 MB request limit — split the CSV, or raise `client_max_body_size` and `MAX_REQUEST_BODY_BYTES` together and rebuild |
+| `413 Content Too Large` on a list upload              | A legacy single-request upload exceeded 25 MB. Use the file picker (it uploads in chunks); if an old client still posts one body, raise `client_max_body_size` and `MAX_REQUEST_BODY_BYTES` together and rebuild |
 | Invitations fail with `invalid_grant`                 | Google refresh token expired or was revoked — reconnect the sending account; publish the OAuth consent screen to production; for a service account, check its key and domain-wide delegation |
 | **"Awaiting Google" status stuck**                    | Bootstrap/watch failed after OAuth — see below                                            |
 
@@ -335,10 +335,15 @@ Most likely causes, in order:
 - `OAUTH_BASE_URL` / `GOOGLE_WEBHOOK_URL` — public HTTPS origin + Google push endpoint.
 - AI provider keys (OpenAI / Claude / Gemini / DeepSeek / custom) — configured in the dashboard
   (**Settings → AI**), stored encrypted in Redis (not in `.env`).
+- List uploads — files are sent in chunks of `LIST_UPLOAD_CHUNK_MB` (default 4 MB), so the nginx
+  `client_max_body_size 25m` does not cap the total list size. `LIST_MAX_UPLOAD_MB` (default 100) and
+  `LIST_MAX_ROWS` (default 100,000) are validation/storage ceilings; the assembled list is one Redis
+  string, so leave memory headroom in `app-api`. `LIST_UPLOAD_TTL_MINUTES` controls abandoned upload
+  cleanup (default 60). Rebuild `app-api` after changing the route; no migration is needed.
 - Large-list segmentation — lists above 2,000 rows are processed by the `list-segment` queue in
   `app-worker`. Rebuild/restart **both** `app-api` and `app-worker` after changing this code. Tune with
   `LIST_SEGMENT_BATCH_SIZE` (default 500), `LIST_SEGMENT_TAXONOMY_SAMPLE` (500), and
-  `LIST_SEGMENT_AI_CONCURRENCY` (4). `LIST_SEGMENT_JOB_CONCURRENCY` defaults to 1 so concurrent 50k
+  `LIST_SEGMENT_AI_CONCURRENCY` (4). `LIST_SEGMENT_JOB_CONCURRENCY` defaults to 1 so concurrent 100k
   sorts do not exhaust the AI rate limit.
 - Full variable list and defaults: [`.env.example`](../.env.example).
 
@@ -360,23 +365,30 @@ docker compose restart nginx
 #    b) CLI, no redeploy needed:
 docker compose exec app-api npm run create-owner:prod -- --email you@example.com --password "a-strong-password"
 
-# 3) turn auth on
+# 3) move existing data into the Default workspace (idempotent; keeps old keys for rollback)
+docker compose exec app-api npm run migrate:workspaces:prod -- --dry-run
+docker compose exec app-api npm run migrate:workspaces:prod
+
+# 4) turn auth on
 #    set AUTH_ENABLED=true in .env, then:
 docker compose up -d --force-recreate
 docker compose restart nginx
 ```
 
-### Roles
+### Roles (per workspace)
 
 | Role | Can do |
 |---|---|
-| `owner` | Everything, including promoting/demoting owners and managing other owners/admins |
-| `admin` | Invite **members**, and manage/disable/remove/reset **members** only |
-| `member` | Use the product only (no Team tab) |
+| `owner` | Workspace settings, branding, plan, people, archive/restore/export/delete, and all data |
+| `admin` | Integrations, accounts, campaigns, sends, settings, and managing members/viewers |
+| `member` | Day-to-day campaigns, lists, calls and invitations; no credentials, team or plan controls |
+| `viewer` | Read-only across the workspace, including client reporting; every write is rejected |
 
-Admins cannot promote anyone to admin/owner, and cannot reset, disable, remove or sign out an owner or
-another admin. They also do not see pending owner/admin invitations, so they cannot resend, revoke or copy
-those links. Those actions return an error from the API, not just a hidden button.
+Roles are assigned **per workspace**. One login can be an owner in an agency workspace and a viewer
+in a client workspace. Admins cannot promote anyone to admin/owner, and cannot reset, disable, remove
+or sign out an owner or another admin. They also do not see pending owner/admin invitations, so they
+cannot resend, revoke or copy those links. Those actions return an error from the API, not just a
+hidden button.
 
 ### Invites
 

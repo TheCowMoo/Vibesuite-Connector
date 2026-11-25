@@ -78,14 +78,19 @@ describe('assertSegmentable', () => {
   });
 });
 describe('assertListSize', () => {
-  it('accepts exactly 50,000 rows', () => {
+  it('accepts exactly the configured row cap', () => {
     const rows = Array.from({ length: LIST_MAX_ROWS }, (_, i) => `person${i}@example.com`);
     expect(() => assertListSize(rows, 1_000_000)).not.toThrow();
   });
 
-  it('rejects 50,001 rows', () => {
+  it('rejects one row above the configured cap', () => {
     const rows = Array.from({ length: LIST_MAX_ROWS + 1 }, (_, i) => `person${i}@example.com`);
-    expect(() => assertListSize(rows, 1_000_000)).toThrow('50000');
+    expect(() => assertListSize(rows, 1_000_000)).toThrow(String(LIST_MAX_ROWS));
+  });
+
+  it('uses caller-supplied limits for a smaller deployment', () => {
+    const rows = ['ada@example.com', 'grace@example.com'];
+    expect(() => assertListSize(rows, 16, 1, 100)).toThrow('maximum is 1 rows');
   });
 });
 

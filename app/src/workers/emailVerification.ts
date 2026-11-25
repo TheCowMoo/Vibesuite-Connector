@@ -2,6 +2,8 @@ import { env } from '../config/env';
 import { logger } from '../lib/logger';
 import { forEachLimit } from '../domain/concurrency';
 import { getConnection } from '../domain/connectionStore';
+import { clearWorkspace, enterWorkspace } from '../domain/workspaceContext';
+import { DEFAULT_WORKSPACE_ID } from '../domain/workspace';
 import { extractRecipients } from '../domain/invite';
 import { getList } from '../domain/listStore';
 import { estimateVerificationCostUsd } from '../domain/emailVerificationPolicy';
@@ -71,6 +73,7 @@ async function failRun(status: ListVerificationStatus, error: string): Promise<v
  * `maxChecks`, and the status is updated between chunks so the UI can show progress and cancel.
  */
 export async function processListVerification(listId: string, runId: string): Promise<void> {
+  clearWorkspace();
   let status = await getListVerificationStatus(listId);
   if (!status || status.runId !== runId) return;
   if (status.cancelRequested || status.status === 'cancelled') {
@@ -102,6 +105,7 @@ export async function processListVerification(listId: string, runId: string): Pr
     return;
   }
 
+  enterWorkspace({ workspaceId: rec.workspaceId || conn.workspaceId || DEFAULT_WORKSPACE_ID, role: 'owner' });
   const plan = extractRecipients(rec.result, status.segments);
   const emails = Array.from(
     new Set(plan.emails.map((email) => normalizeVerificationEmail(email)).filter(Boolean)),

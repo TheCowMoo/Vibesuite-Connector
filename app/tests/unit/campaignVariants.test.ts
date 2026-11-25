@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   assignVariants,
   campaignVariants,
+  capVariantGroups,
   groupEmailsByVariant,
   mirrorPrimaryVariant,
   variantRank,
@@ -160,5 +161,29 @@ describe('CopyVariantsSchema', () => {
     expect(
       CopyVariantSchema.safeParse({ id: 'B', summary: 'Second', registrationUrl: 'javascript:alert(1)' }).success,
     ).toBe(false);
+  });
+});
+
+describe('capVariantGroups', () => {
+  it('gives every variant its own limit instead of splitting one total', () => {
+    const groups = new Map([
+      ['A', ['a1@x.com', 'a2@x.com', 'a3@x.com']],
+      ['B', ['b1@x.com', 'b2@x.com']],
+    ]);
+    const out = capVariantGroups(groups, 2);
+    expect(out.selected.get('A')).toEqual(['a1@x.com', 'a2@x.com']);
+    expect(out.selected.get('B')).toEqual(['b1@x.com', 'b2@x.com']);
+    expect(out.excess).toEqual(['a3@x.com']);
+  });
+
+  it('keeps an empty variant empty and handles a limit above the group size', () => {
+    const groups = new Map([
+      ['A', ['a1@x.com']],
+      ['B', [] as string[]],
+    ]);
+    const out = capVariantGroups(groups, 300);
+    expect(out.selected.get('A')).toEqual(['a1@x.com']);
+    expect(out.selected.get('B')).toEqual([]);
+    expect(out.excess).toEqual([]);
   });
 });

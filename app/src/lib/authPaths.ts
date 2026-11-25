@@ -17,6 +17,7 @@ const PUBLIC_EXACT = new Set([
   '/readyz',
   '/metrics',
   '/api/auth/me',
+  '/api/auth/invite-info',
   '/api/auth/login',
   '/api/auth/logout',
   '/api/auth/setup',
@@ -25,9 +26,16 @@ const PUBLIC_EXACT = new Set([
   '/api/auth/reset-password',
 ]);
 
-const PUBLIC_PREFIXES = ['/static/', '/webhooks/google/calendar', '/oauth/google', '/oauth/ghl', '/oauth/zoom'];
+const PUBLIC_PREFIXES = ['/static/', '/webhooks/google/calendar'];
+
+const PUBLIC_OAUTH_CALLBACKS = new Set([
+  '/oauth/google/callback',
+  '/oauth/ghl/callback',
+  '/oauth/zoom/callback',
+]);
 
 export function isPublicPath(pathname: string): boolean {
   if (PUBLIC_EXACT.has(pathname)) return true;
+  if (PUBLIC_OAUTH_CALLBACKS.has(pathname)) return true;
   return PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }

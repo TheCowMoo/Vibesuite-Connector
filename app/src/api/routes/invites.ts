@@ -22,6 +22,9 @@ import {
   type ScheduledInviteRecord,
 } from '../../domain/scheduledInviteStore';
 import { logger } from '../../lib/logger';
+import { getRequestWorkspace } from '../middleware/requireAuth';
+import { requireWorkspaceFeature } from '../middleware/workspacePlan';
+import { bumpWorkspaceUsage, getWorkspace, getWorkspaceUsage } from '../../domain/workspaceStore';
 
 interface InviteEventBody {
   summary: string;
@@ -180,6 +183,7 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post('/api/invites/copy', async (req, reply) => {
+    if (!(await requireWorkspaceFeature(req, reply, 'ai'))) return;
     const b = req.body as { listId?: string };
     const s = await getAiSettings();
     if (!s || !s.apiKey) {
@@ -290,6 +294,29 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
 
+    const workspaceId = getRequestWorkspace(req).workspaceId;
+    const workspace = await getWorkspace(workspaceId);
+    if (!workspace) {
+      reply.code(404).send({ error: 'workspace not found' });
+      return;
+    }
+    const usage = await getWorkspaceUsage(workspaceId);
+    if (usage.invitationsSent >= workspace.plan.limits.monthlyInvitations) {
+      reply.code(403).send({
+        error: `This workspace has used its ${workspace.plan.limits.monthlyInvitations.toLocaleString()} invitation allowance for this month.`,
+      });
+      return;
+    }
+    const plannedInvitations = Object.values(split.allocated)
+      .reduce((total, emails) => total + emails.length, 0);
+    const remainingInvitations = Math.max(0, workspace.plan.limits.monthlyInvitations - usage.invitationsSent);
+    if (plannedInvitations > remainingInvitations) {
+      reply.code(403).send({
+        error: `This send needs ${plannedInvitations.toLocaleString()} invitations but only ${remainingInvitations.toLocaleString()} remain on the ${workspace.plan.tier} plan this month. Reduce the audience or ask your agency to raise the plan.`,
+      });
+      return;
+    }
+
     const round = await sendInviteRound({
       listId: b.listId,
       event: ev,
@@ -301,6 +328,7 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
 
     const { batches, senders, sentEmails } = round;
     const firstError = round.firstError ?? '';
+    if (sentEmails.length) await bumpWorkspaceUsage(workspaceId, 'invitationsSent', sentEmails.length);
 
     const status = firstError ? (sentEmails.length ? 'partial' : 'failed') : 'sent';
     const primary = senders.find((s) => s.sent > 0) || senders[0];

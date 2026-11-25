@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { redis } from '../queue/connection';
 import { REDIS_KEYS } from '../config/constants';
 import type { InviteEventPayload } from './inviteSend';
+import { currentWorkspaceId, recordVisible, workspaceForWrite } from './workspaceContext';
 
 export type ScheduledInviteStatus = 'scheduled' | 'paused' | 'completed' | 'cancelled';
 
@@ -28,6 +29,7 @@ export interface ScheduledInviteRound {
  */
 export interface ScheduledInviteRecord {
   id: string;
+  workspaceId?: string;
   inviteId: string;
   listId: string;
   listName: string;
@@ -53,10 +55,12 @@ export async function createScheduledInvite(
   input: Omit<ScheduledInviteRecord, 'id' | 'createdAt' | 'updatedAt'>,
 ): Promise<ScheduledInviteRecord> {
   const now = Date.now();
-  const rec: ScheduledInviteRecord = { ...input, id: randomUUID(), createdAt: now, updatedAt: now };
+  const workspaceId = workspaceForWrite();
+  const rec: ScheduledInviteRecord = { ...input, workspaceId, id: randomUUID(), createdAt: now, updatedAt: now };
   await redis
     .multi()
     .sadd(REDIS_KEYS.inviteSchedulesIndex(), rec.id)
+    .sadd(REDIS_KEYS.workspaceInviteSchedules(workspaceId), rec.id)
     .set(REDIS_KEYS.inviteSchedule(rec.id), JSON.stringify(rec))
     .exec();
   return rec;
@@ -66,7 +70,8 @@ export async function getScheduledInvite(id: string): Promise<ScheduledInviteRec
   const raw = await redis.get(REDIS_KEYS.inviteSchedule(id));
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as ScheduledInviteRecord;
+    const rec = JSON.parse(raw) as ScheduledInviteRecord;
+    return recordVisible(rec.workspaceId) ? rec : null;
   } catch {
     return null;
   }
@@ -74,11 +79,22 @@ export async function getScheduledInvite(id: string): Promise<ScheduledInviteRec
 
 export async function saveScheduledInvite(rec: ScheduledInviteRecord): Promise<void> {
   rec.updatedAt = Date.now();
-  await redis.set(REDIS_KEYS.inviteSchedule(rec.id), JSON.stringify(rec));
+  if (!rec.workspaceId) rec.workspaceId = workspaceForWrite();
+  await redis
+    .multi()
+    .sadd(REDIS_KEYS.workspaceInviteSchedules(rec.workspaceId), rec.id)
+    .set(REDIS_KEYS.inviteSchedule(rec.id), JSON.stringify(rec))
+    .exec();
 }
 
 export async function listScheduledInvites(): Promise<ScheduledInviteRecord[]> {
-  const ids = await redis.smembers(REDIS_KEYS.inviteSchedulesIndex());
+  const workspaceId = currentWorkspaceId();
+  let ids = workspaceId
+    ? await redis.smembers(REDIS_KEYS.workspaceInviteSchedules(workspaceId))
+    : await redis.smembers(REDIS_KEYS.inviteSchedulesIndex());
+  if (workspaceId === 'default') {
+    ids = await redis.smembers(REDIS_KEYS.inviteSchedulesIndex());
+  }
   const recs = await Promise.all(ids.map((id) => getScheduledInvite(id)));
   return recs
     .filter((r): r is ScheduledInviteRecord => r !== null)

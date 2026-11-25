@@ -6,6 +6,8 @@ import {
   isStranded,
   jitterDelay,
   orderClaims,
+  senderBatchAt,
+  senderBatchDue,
   senderCanProgress,
   senderReadiness,
   type SenderClaim,
@@ -105,6 +107,29 @@ describe('dueForNextBatch', () => {
   it('waits out the configured delay', () => {
     expect(dueForNextBatch(1000, 5000, 4000)).toBe(false);
     expect(dueForNextBatch(1000, 5000, 6000)).toBe(true);
+  });
+});
+
+describe('senderBatchDue', () => {
+  it('ignores batching when the campaign is not batched', () => {
+    expect(senderBatchAt({}, { nextBatchAt: 5000 })).toBeUndefined();
+    expect(senderBatchDue({}, { nextBatchAt: 5000 }, 9999)).toBe(true);
+  });
+
+  it('uses the sender’s own timer when one exists', () => {
+    expect(senderBatchAt({ eventBatchSize: 300, nextBatchAt: 9000 }, { nextBatchAt: 5000 })).toBe(5000);
+    expect(senderBatchDue({ eventBatchSize: 300 }, { nextBatchAt: 5000 }, 4999)).toBe(false);
+    expect(senderBatchDue({ eventBatchSize: 300 }, { nextBatchAt: 5000 }, 5000)).toBe(true);
+  });
+
+  it('falls back to the legacy campaign timer until the sender has its own', () => {
+    expect(senderBatchAt({ eventBatchSize: 300, nextBatchAt: 5000 }, {})).toBe(5000);
+    expect(senderBatchDue({ eventBatchSize: 300, nextBatchAt: 5000 }, {}, 4999)).toBe(false);
+    expect(senderBatchDue({ eventBatchSize: 300, nextBatchAt: 5000 }, { nextBatchAt: 4000 }, 4999)).toBe(true);
+  });
+
+  it('lets a sender send immediately when neither timer is set', () => {
+    expect(senderBatchDue({ eventBatchSize: 300 }, {}, 1)).toBe(true);
   });
 });
 

@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { getCachedReports, refreshDomains } from '../../domain/domainHealthCheck';
 import { normalizeDomain } from '../../domain/domainHealth';
 import { requireRole } from '../middleware/requireAuth';
+import { requireWorkspaceFeature } from '../middleware/workspacePlan';
 
 /**
  * Domain reputation / deliverability.
@@ -13,9 +14,13 @@ import { requireRole } from '../middleware/requireAuth';
 export async function deliverabilityRoutes(app: FastifyInstance): Promise<void> {
   const guard = { preHandler: requireRole('owner', 'admin') };
 
-  app.get('/api/deliverability', guard, async () => getCachedReports());
+  app.get('/api/deliverability', guard, async (req, reply) => {
+    if (!(await requireWorkspaceFeature(req, reply, 'deliverability'))) return;
+    return getCachedReports();
+  });
 
   app.post('/api/deliverability/refresh', guard, async (req, reply) => {
+    if (!(await requireWorkspaceFeature(req, reply, 'deliverability'))) return;
     const body = (req.body || {}) as { domain?: unknown };
     const raw = typeof body.domain === 'string' ? body.domain.trim() : '';
     const domain = raw ? normalizeDomain(raw) : undefined;

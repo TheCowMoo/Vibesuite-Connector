@@ -11,6 +11,9 @@ export const CampaignSenderSchema = z.object({
   quota: z.number().int().min(0).optional(),
   share: z.number().min(0).optional(),
   priority: z.number().int().min(0).default(5),
+  /** The last completed batched round for this mailbox, and when its next round opens. */
+  lastBatchAt: z.number().int().optional(),
+  nextBatchAt: z.number().int().optional(),
 });
 
 export const CampaignEventSchema = z.object({
@@ -64,6 +67,7 @@ export const CopyVariantsSchema = z
 
 export const CampaignSchema = z.object({
   id: z.string().min(1),
+  workspaceId: z.string().min(1).optional(),
   name: z.string().min(1),
   status: z.enum(['draft', 'active', 'paused', 'completed', 'scheduled', 'ended']).default('draft'),
   listId: z.string().min(1),
@@ -89,10 +93,17 @@ export const CampaignSchema = z.object({
   /** Optional deadline: sending stops once this is reached. */
   sendByAt: z.number().int().optional(),
   /**
-   * When set, each round creates one event per account with at most this many recipients, then
-   * waits `batchDelayMinutes` before the next round. Off when absent.
+   * When set, a bulk round uses this size, then waits `batchDelayMinutes` before the next round.
+   * In `per_account` mode it is the total per account and is split across variants; in `per_variant`
+   * mode it is the maximum for each variant event. Off when absent.
    */
   eventBatchSize: z.number().int().min(1).max(1000).optional(),
+  /**
+   * How `eventBatchSize` applies when a campaign has copy variants:
+   * - `per_account`: the size is the total for the account, split across variants (legacy default);
+   * - `per_variant`: each variant event gets the full size.
+   */
+  batchSizeMode: z.enum(['per_account', 'per_variant']).optional(),
   batchDelayMinutes: z.number().int().min(0).optional(),
   /** Runtime gate: the scheduler will not send this campaign before this time. */
   nextBatchAt: z.number().int().optional(),

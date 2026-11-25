@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import { seal, open } from '../lib/crypto';
 import { defaultZoomAuthMode } from '../video/zoomAuth';
 import type { ZoomAuthMode } from './zoomStore';
+import { currentWorkspaceId } from './workspaceContext';
 
 export interface VideoSettings {
   /**
@@ -22,8 +23,15 @@ export function maskSecret(secret: string): string {
   return secret.slice(0, 4) + '••••' + secret.slice(-4);
 }
 
+function videoSettingsKey(): string {
+  const workspaceId = currentWorkspaceId();
+  return workspaceId ? REDIS_KEYS.workspaceVideoSettings(workspaceId) : REDIS_KEYS.videoSettings();
+}
+
 export async function getVideoSettings(): Promise<VideoSettings> {
-  const raw = await redis.get(REDIS_KEYS.videoSettings());
+  const workspaceId = currentWorkspaceId();
+  let raw = await redis.get(videoSettingsKey());
+  if (!raw && workspaceId === 'default') raw = await redis.get(REDIS_KEYS.videoSettings());
   if (!raw) return {};
   try {
     return JSON.parse(open(raw, env.CREDENTIALS_ENCRYPTION_KEY)) as VideoSettings;
@@ -33,7 +41,7 @@ export async function getVideoSettings(): Promise<VideoSettings> {
 }
 
 export async function saveVideoSettings(s: VideoSettings): Promise<void> {
-  await redis.set(REDIS_KEYS.videoSettings(), seal(JSON.stringify(s), env.CREDENTIALS_ENCRYPTION_KEY));
+  await redis.set(videoSettingsKey(), seal(JSON.stringify(s), env.CREDENTIALS_ENCRYPTION_KEY));
 }
 
 export function publicVideoSettings(s: VideoSettings): Record<string, unknown> {

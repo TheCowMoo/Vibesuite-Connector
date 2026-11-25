@@ -37,10 +37,13 @@ Google accounts (who sends) + Contact list (who receives) + Event details
 - **Deliverability** (owner/admin) — what the internet can verify about the domains behind your sending
   accounts: SPF, DKIM, DMARC, MX and public domain blocklists.
 - **Assistant** (owner/admin) — reviews recent activity and proposes changes you can apply.
-- **People** (owner/admin) — team accounts and roles. This is different from **Campaign CRM → People**:
-  one manages panel users, the other manages the humans on a campaign. Members can browse the product;
-  campaign actions are owner/admin.
-- **Settings** — AI provider/key, Zoom mode and hosts, security, and branding.
+- **People** (owner/admin) — workspace members, per-workspace roles and invitations. This is different
+  from **Campaign CRM → People**: one manages panel users, the other manages the humans on a campaign.
+- **Settings** — workspace name/branding, plan and usage, audit, archived workspaces, AI provider/key,
+  Zoom mode and hosts, and security. Members see only the read-only workspace/plan summary; viewers
+  see the same read-only view and cannot change anything.
+- **Members** run campaigns, lists, calls and invitations. **Viewers** can read every tab and report
+  but every write is refused by the API as well as hidden in the UI.
 
 ## Signing in and passwords
 
@@ -59,6 +62,49 @@ If the panel asks you to sign in, use the email and password your owner/admin se
 
 Role limits are deliberate: owners can manage anyone; admins can manage members only, and can invite
 members only. If a control is missing, your role is not high enough for that account.
+
+## Workspaces: one panel, separate clients
+
+A **workspace** is a private client container. Its Google accounts, lists, campaigns, calls,
+invitations, documents, AI/Zoom settings and reporting are invisible to every other workspace.
+
+- **Switch workspaces** from the button at the top-left of the topbar (next to the logo). It shows
+  your role in each workspace and a **+ New workspace** entry for agency owners/admins.
+- A client usually has one workspace. An agency user can belong to many and hold a different role in
+  each: owner, admin, member or **viewer**. Viewer is read-only — ideal for a client stakeholder.
+- **Guessed links never cross clients.** Opening another workspace's account, list, campaign or call
+  id returns “not found”, even if you are signed in to the panel.
+- **Browser title, logo, accent colour and invite from-name** come from the active workspace.
+
+### Workspace settings
+
+Open **Settings** while the right workspace is active:
+
+- **Workspace & branding** — name, logo URL, accent colour and invite from-name. Owner/admin only.
+- **Plan & usage** — the manual plan tier, monthly invitation count and current accounts, members
+  and active campaigns against their limits. The agency billing owner changes the plan; a client
+  admin sees the limits but not the plan editor. When a limit is reached the action is refused with
+  a message naming the limit, not silently dropped.
+- **Data, audit & archived workspaces** — export, recent activity, and archived workspace controls.
+  AI and video credentials are hidden for non-admin roles, and the API rejects those calls too.
+
+### Archive, restore, export and delete
+
+- **Archive** (owner, Settings → Plan & usage) makes the workspace inaccessible but keeps its data.
+  You land in another active workspace, or in the first-run window if this was your only one.
+- **Restore** from Settings → Data, audit & archived workspaces, or from the archived list in the
+  first-run window.
+- **Export** downloads a JSON copy of lists, campaigns, calls, invitations, documents, members, plan
+  and audit history. Credentials, OAuth tokens and invite links are deliberately excluded.
+- **Delete permanently** is available only after archiving. You must type the workspace name exactly.
+  It removes the workspace and all of its accounts, lists, campaigns, calls, documents, settings and
+  history. It cannot be undone.
+
+### New client checklist
+
+A workspace with no campaigns shows a setup checklist on the Campaigns tab: connect a sending
+account, upload and sort a list, optionally link a call/webinar, and (agency admins) invite the
+client as a viewer. Each step links to the right tab.
 
 ## Before anything works
 
@@ -119,9 +165,10 @@ one manual batch — caps and cooldowns still apply.
    the whole list.
 3. The list remembers everyone it has ever invited (`list:{id}:invited`). That memory is shared by every
    campaign and every one-off invite that uses the list.
-4. A single upload can be up to **25 MB**. Lists of **2,000 rows or fewer** sort immediately; larger lists sort in the background with a progress bar, up to **50,000 rows**. A 50k list makes roughly 100 AI requests and can take several minutes. You can leave the page: the worker keeps going and the list card shows **Sorted X of Y**. Use **Cancel** to stop it or **Retry** after a failure.
-5. The result preview shows the first few rows of each group. The full result stays available to campaigns and invitations; opening the preview does not download all 50k rows into the browser.
-6. A 50k audience is still sent at each mailbox's daily cap. Sorting the list does not bypass the sending schedule; a large campaign may take several days.
+4. Lists can be up to **100 MB / 100,000 rows** by default. The file picker uploads large files automatically in small chunks, so a 30k-row CSV does not have to fit in one request; pasted lists above roughly 8 MB use the same chunked path. Lists of **2,000 rows or fewer** sort immediately; larger lists sort in the background with a progress bar. A 100k list makes roughly 200 AI requests and can take several minutes. You can leave the page: the worker keeps going and the list card shows **Sorted X of Y**. Use **Cancel** to stop it or **Retry** after a failure.
+5. The result preview shows the first few rows of each group. The full result stays available to campaigns and invitations; opening the preview does not download all 100k rows into the browser.
+6. A 100k audience is still sent at each mailbox's daily cap. Sorting the list does not bypass the sending schedule; a large campaign may take several days.
+7. Save uploads as **UTF-8** text/CSV. The chunked upload verifies the assembled byte count before creating the list, so an encoding mismatch is reported instead of silently producing a truncated list.
 
 Deleting a list leaves campaigns that reference it unable to start — they lose their audience.
 
@@ -388,8 +435,8 @@ open the tabs and read the numbers. (With auth disabled everyone is effectively 
 | Also invite people who were already invited | Off by default; see the rules below |
 | Start sending | **As soon as I press Begin sending**, or **At a specific time** |
 | Stop sending by (optional) | A hard deadline; presets add +1 day / +3 days / +1 week |
-| Send in batches | Optional: a round creates one event per active variant per account, then waits |
-| Round size per account / wait between rounds | Appear when batching is on; defaults 300 and 24 h |
+| Send in bulk rounds | Optional: every sending account gets its own round, one event per active variant |
+| Round sizing / wait between rounds | Choose **Each variant event** (300 per event) or **All variants combined** (300 total per account, split). Defaults 300 and 24 h |
 | Test different copy (unlimited variants) | Optional: A is the subject/description above; add B, C, D, E… to split the audience evenly |
 | Who this will reach | Live count, already minus anyone invited before |
 | When it will finish | Live estimate from the selected mailboxes and their caps |
@@ -413,9 +460,12 @@ fast 10% mailbox.
 numbers you approve are the numbers that get frozen. If the estimate lands after your deadline, add a
 mailbox, raise a cap, or move the deadline — before starting.
 
-If **Send in batches** is on, the estimate also shows roughly how many rounds there will be and when the last
-one starts. It assumes every account can send its full per-round amount, so a lower cap makes the real finish
-later — the note says so.
+If **Send in bulk rounds** is on, the estimate shows roughly how many rounds there will be and when the last
+one starts. The size applies either to **each variant event** (300 per event, so two variants target 600 per
+account per round) or to **all variants combined** (300 total per account, split across the variants). Each
+sending account has its **own 24-hour timer**, started only after that account actually sends a round. A blocked
+account does not use up its day just because another account sent. If an account’s **Max per day** is below the
+round target, its event will be smaller; the wizard warns about that before you create the campaign.
 
 ### Testing copy (unlimited variants)
 
@@ -526,8 +576,9 @@ From then on the background scheduler sends. You do not need to keep the panel o
 ### 3. Watch it
 
 Each card shows a progress bar, `Sent X of Y · Z still waiting · N accounts`, a status chip, and — when
-something fails — a `N didn't go through` chip. With batching on, a **Next round** chip shows when the next
-round opens. **Details** opens the funnel and the per-mailbox breakdown.
+something fails — a `N didn't go through` chip. With bulk rounds on, a **Next round** chip shows the earliest
+account’s next round; **Details** shows each account’s own next round. **Details** also opens the funnel and the
+per-mailbox breakdown.
 
 ## Controlling a campaign
 
@@ -541,16 +592,17 @@ round opens. **Details** opens the funnel and the per-mailbox breakdown.
 | **Ended** | Stopped for good; nothing more will send | Details only |
 
 The `⋯` menu holds the occasional actions: **Add / Change Zoom host**, **Add / Change stop time** (both only
-while the campaign is live), **End sending**, **Delete**.
+while the campaign is live), **Set up / Edit bulk rounds** (draft, scheduled or paused campaigns), **End
+sending**, **Delete**.
 
-- **Pause** stops new sends immediately. Nothing is lost, and a batched campaign keeps its next round time.
-- **Send a batch** runs one manual pass for that campaign (up to the mailbox's daily headroom, or the
-  campaign's per-round limit when batching is on). It skips the "pause between batches" delay, but the
-  daily cap, sending hours and cooldowns still apply. While a batched campaign is between rounds, it
-  refuses and tells you when the next round opens. Before sending, stranded work on a paused, cooling
+- **Pause** stops new sends immediately. Nothing is lost, and a bulk-round campaign keeps each account’s next
+  round time.
+- **Send a batch** runs one manual pass for that campaign, but only for accounts whose own round is due. Accounts
+  still between rounds are skipped and report their next round time. It skips the pause-between-batches delay,
+  but the daily cap, sending hours and cooldowns still apply. Before sending, stranded work on a paused, cooling
   or campaign-disabled account is moved to a healthy account. If nothing is sent, the banner names the
   blocker for each account (paused, outside sending hours, daily cap, cooling, off for this campaign,
-  or nothing queued) instead of only saying "Sent 0".
+  waiting for its next round, or nothing queued) instead of only saying "Sent 0".
 - **End sending** asks for confirmation and tells you how many people will never be invited. It is **not a
   recall**: invitations already delivered stay in people's calendars.
 - **Delete** removes the campaign and its per-recipient history. Use **End** if you only want it to stop.
@@ -568,9 +620,11 @@ You set the ceiling; the scheduler decides the moment-to-moment order.
 - **One blast per account.** The daily headroom goes on one Calendar event (one per active copy variant).
   There is no hidden 100- or 200-recipient split; the next event only happens when the daily cap reopens.
 - **Batch delays** keep send passes from being back-to-back. **Warm-up** raises a new mailbox's daily cap gradually.
-- **Batched rounds add a second ceiling.** A batched one-off or campaign sends at most the per-round limit
-  from each account, then waits. The daily cap still applies, so a 100/day cap with a 300 round sends 100
-  in that round and takes longer than the caps alone would. Rounds never start at or after the event.
+- **Bulk rounds add a second ceiling.** A campaign sends at most the per-round target from each account, then
+  waits. Choose whether that target is **per variant event** (300 each, so two variants target 600 per account
+  per round) or **all variants combined** (300 total, split across variants). The daily cap still applies, so a
+  100/day cap with a 300 round sends 100 in that round and takes longer than the caps alone would. Each account
+  has its own timer; one account sending does not delay another. Rounds never start at or after the event.
 - **One mailbox is one resource.** When several campaigns share it, each gets a fair slice of the allowance,
   then leftover capacity flows to the priority order — a huge campaign cannot starve a small one.
 - **Failures are retried in front of the queue**, so a temporary error does not push someone to the back of
@@ -599,12 +653,13 @@ You set the ceiling; the scheduler decides the moment-to-moment order.
 9. **A campaign is one event, one webinar, one Zoom host.** Need a second event? Create a second campaign.
 10. **A batched send stops at the event start.** No round begins after it; anyone left stays uninvited and is
     reported in the schedule's error line.
-11. **A round is one event per account, not one event overall.** Without copy variants, three accounts create
-    three events per round, each with its own event ID; attendance reads all of them. Each active variant adds
-    another event per account.
-12. **Copy variants add events, not recipients.** Each active variant gets its own event, so N variants on three
-    accounts can create up to 3N events in a round; the total recipients per account per round is unchanged.
-    There is no four-variant limit.
+11. **A round is one event per account per variant, not one event overall.** Without copy variants, three
+    accounts create three events per round, each with its own event ID; attendance reads all of them. Each
+    active variant adds another event per account. Each account has its own 24-hour round timer.
+12. **Copy variants add events, not a fixed recipient total.** In **Each variant event** mode, every event has
+    its own target, so N variants at 300 can send up to `N × 300` per account per round. In **All variants
+    combined** mode, the target is the total per account and is split across the variants. The daily cap still
+    limits the account. There is no four-variant limit.
 13. **A test copy does not count as an invitation.** It sends a real `[TEST]` calendar invite but never enters
     the queue, the invited set or the campaign stats; its RSVPs are ignored by the sync pipeline.
 
@@ -656,6 +711,9 @@ by **Calls**. The five rules that matter:
 - **Filters apply to the table, not the summary.** The summary strip always describes the whole campaign,
   so filtering to one person does not rewrite the campaign totals. **Search** covers name, email, company
   and phone; the other filters cover reply, Zoom result, send state, sending account, copy and follow-up.
+  **Reply is multi-select**: tick any combination of Yes, Maybe, No, No reply and Not sent, or use the
+  **Yes + Maybe** and **Yes only** shortcuts. **Clear** returns to all replies; leaving every box unchecked
+  also means all replies.
 - **A missing or stale report is called out.** A campaign with no linked call, a call without a Zoom report,
   or a report synced before the latest invitations gets a warning. **Open call** opens the call's results
   so you can sync it.
@@ -669,9 +727,11 @@ first observation is labelled **Tracking started**, and later entries say **Chan
 our sync detected the change. There is no backfill and no invented reply time. History is capped at the
 last 20 changes per person.
 
-**Export CSV** downloads **every row matching the current filters**, not just the visible page, with the
-reply, full RSVP history, Zoom behavior, campaign facts, note and follow-up. The file is a normal CSV
-attachment and opens in Excel, Numbers or Sheets.
+**Export CSV** opens a chooser with the same reply checkboxes and shortcuts. Pick the replies to include;
+all the other active table filters still apply. The chooser shows how many people match, and the file
+contains **every matching row**, not just the visible page, with the reply, full RSVP history, Zoom
+behavior, campaign facts, note and follow-up. Leaving every reply unchecked includes every reply. The file
+is a normal CSV attachment and opens in Excel, Numbers or Sheets.
 
 ### On the Statistics tab
 
@@ -709,6 +769,27 @@ Two deliberate details:
 A brand-new account shows **labelled sample data** so the page is not a wall of zeros. The banner says
 “Sample data — nothing here is real.”; it is generated in the browser, never stored, and disappears the moment
 real invitations or video calls exist. An established account with an empty period shows honest zeros instead.
+
+### Suggested actions on Statistics
+
+The **Suggested actions** card (owner/admin only) puts the Assistant’s read-only findings next to the numbers.
+It shows the stored analysis the Assistant already uses, so **Do it** and **Ignore** here and on the
+**Assistant** tab act on the same record. Changing the period does **not** call the AI; the card can show an
+analysis for a different window and says “This analysis covers the last N days” with a refresh button.
+
+**Check this period** runs the checks for the Statistics period (7, 30 or 90 days) you have selected. It uses
+your AI provider if one is configured; without one, the built-in checks still run. The built-in checks cover:
+
+- failed-send rate per sending account across the period;
+- pre-send verification exclusions and unchecked addresses;
+- attendance no-show rate, and campaigns that have replies but no attendance report;
+- copy patterns (historical, with sample sizes) and an explicit “observational, not causal” caveat;
+- campaigns at risk of missing their stop time.
+
+Information-only cards have **Open** and **Ignore**, but no **Do it**. **Open** is a safe server-generated link:
+a campaign, Campaign CRM, a call, the list, or the pre-send **Copy Coach**. Copy Coach opens only for a draft or
+scheduled campaign; Statistics never edits copy after sending starts. Only totals and aggregate copy-feature
+labels are used — never contact details, subject lines or descriptions.
 
 ### Exporting the numbers
 
@@ -829,7 +910,7 @@ planner in each wizard already accounts for the caps, so trust *When it will fin
 | Campaigns tab says "No contact lists ready yet" | No list has been sorted | Upload a list and run segmentation |
 | "list has no segmentation result" when starting | The list was never sorted (or the sort failed) | Sort the list, then start again |
 | "The AI returned an incomplete segmentation" | The model's answer was cut off or was not valid JSON | Try again; for a large list, Retry resumes completed batches. If it repeats, choose a model with a larger output limit or split the list |
-| List is too large to sort | Above the **50,000-row** limit, or the CSV is above **25 MB** | Split the file into smaller lists and sort each one |
+| List is too large to sort | Above the **100,000-row** limit, or the assembled content is above **100 MB** | Split the file into smaller lists and sort each one; raise `LIST_MAX_ROWS` / `LIST_MAX_UPLOAD_MB` only with server memory headroom |
 | Large list stays on "Sorting" | The background worker is processing AI batches, or the worker is not running | Wait and watch the row count; if it never moves, check `docker compose logs app-worker --tail 100` and that the worker was rebuilt |
 | Large list failed | An AI provider/rate-limit/format error occurred after retries | Press **Retry**; completed batches are reused. Check Settings → AI if it repeats |
 | Begin sending refuses: audience empty | Everyone was already invited, or the chosen groups are empty | Enable re-inviting, or pick a different list/groups |
@@ -852,7 +933,7 @@ Server-side failures (deploy, Redis, worker restarts) are covered in [`DEPLOYMEN
 | Area | File |
 |---|---|
 | Campaign schema, allocation, pace planner | `app/src/domain/campaign.ts` |
-| List parsing, indexed segmentation, 50k taxonomy/batches | `app/src/domain/listSegment.ts`, `listSegmentBatch.ts`, `app/src/workers/listSegment.ts` |
+| List parsing, chunked upload, indexed segmentation, 100k taxonomy/batches | `app/src/domain/listSegment.ts`, `listUploadStore.ts`, `app/src/api/routes/listUploads.ts`, `listSegmentBatch.ts`, `app/src/workers/listSegment.ts` |
 | Rich-text calendar descriptions and sanitization | `app/src/lib/richText.ts`, `app/public/app.js` (`rich*` helpers) |
 | Zoom ID normalisation and call recovery | `app/src/video/zoomId.ts`, `app/src/video/zoom.ts` |
 | Attendance segments and call-report payloads | `app/src/domain/attendanceSegments.ts`, `attendanceRoster.ts` |

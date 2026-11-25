@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { redis } from '../queue/connection';
 import { REDIS_KEYS } from '../config/constants';
 
-export type UserRole = 'owner' | 'admin' | 'member';
+export type UserRole = 'owner' | 'admin' | 'member' | 'viewer';
 export type UserStatus = 'active' | 'disabled';
 
 export interface UserRecord {
@@ -17,12 +17,16 @@ export interface UserRecord {
   createdBy?: string;
   lastLoginAt?: number;
   disabledAt?: number;
+  /** Set once the user has ever belonged to a workspace; removed users are not auto-added to Default. */
+  workspaceInitialized?: boolean;
   /** Set whenever the password changes; invalidates reset links issued before it. */
   passwordChangedAt?: number;
 }
 
 export interface InviteRecord {
   id: string;
+  /** Workspace this invite grants access to. Absent on records from the single-workspace era. */
+  workspaceId?: string;
   email: string;
   emailLower: string;
   name?: string;

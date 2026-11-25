@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   addDays,
   allocateEmails,
+  CampaignSchema,
   computeAllocation,
   distributionMode,
   invitedByDeadline,
@@ -130,6 +131,46 @@ describe('addDays', () => {
   it('advances whole days across month boundaries', () => {
     expect(addDays('2026-10-01', 3)).toBe('2026-10-04');
     expect(addDays('2026-10-30', 3)).toBe('2026-11-02');
+  });
+});
+
+describe('campaign batch settings', () => {
+  const base = {
+    id: 'camp1',
+    name: 'November webinar',
+    status: 'draft' as const,
+    listId: 'l1',
+    segments: [],
+    event: {
+      summary: 'Webinar',
+      start: '2026-11-01T10:00:00Z',
+      end: '2026-11-01T11:00:00Z',
+      timeZone: 'UTC',
+    },
+    senders: [{ connectionId: 'c1', enabled: true, priority: 5 }],
+    createdAt: 1,
+  };
+
+  it('accepts per-variant sizing and per-sender round timers', () => {
+    const parsed = CampaignSchema.parse({
+      ...base,
+      batchSizeMode: 'per_variant',
+      eventBatchSize: 300,
+      batchDelayMinutes: 1440,
+      senders: [{ connectionId: 'c1', enabled: true, priority: 5, lastBatchAt: 10, nextBatchAt: 20 }],
+    });
+    expect(parsed.batchSizeMode).toBe('per_variant');
+    expect(parsed.senders[0]).toMatchObject({ lastBatchAt: 10, nextBatchAt: 20 });
+  });
+
+  it('keeps legacy campaigns without a mode or per-sender timers', () => {
+    const parsed = CampaignSchema.parse(base);
+    expect(parsed.batchSizeMode).toBeUndefined();
+    expect(parsed.senders[0].nextBatchAt).toBeUndefined();
+  });
+
+  it('rejects an unknown batching mode', () => {
+    expect(CampaignSchema.safeParse({ ...base, batchSizeMode: 'per_variant_typo' }).success).toBe(false);
   });
 });
 

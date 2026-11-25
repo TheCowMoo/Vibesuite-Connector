@@ -2,6 +2,7 @@ import { redis } from '../queue/connection';
 import { REDIS_KEYS } from '../config/constants';
 import { env } from '../config/env';
 import { seal, open } from '../lib/crypto';
+import { currentWorkspaceId } from './workspaceContext';
 
 export type AiProvider = 'openai' | 'claude' | 'gemini' | 'deepseek' | 'custom';
 
@@ -25,8 +26,15 @@ export function maskKey(key: string): string {
   return key.slice(0, 4) + '••••' + key.slice(-4);
 }
 
+function aiSettingsKey(): string {
+  const workspaceId = currentWorkspaceId();
+  return workspaceId ? REDIS_KEYS.workspaceAiSettings(workspaceId) : REDIS_KEYS.aiSettings();
+}
+
 export async function getAiSettings(): Promise<AiSettings | null> {
-  const raw = await redis.get(REDIS_KEYS.aiSettings());
+  const workspaceId = currentWorkspaceId();
+  let raw = await redis.get(aiSettingsKey());
+  if (!raw && workspaceId === 'default') raw = await redis.get(REDIS_KEYS.aiSettings());
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as AiSettings;
@@ -38,9 +46,9 @@ export async function getAiSettings(): Promise<AiSettings | null> {
 }
 
 export async function saveAiSettings(s: AiSettings): Promise<void> {
-  await redis.set(REDIS_KEYS.aiSettings(), JSON.stringify({ ...s, apiKey: seal(s.apiKey, env.CREDENTIALS_ENCRYPTION_KEY) }));
+  await redis.set(aiSettingsKey(), JSON.stringify({ ...s, apiKey: seal(s.apiKey, env.CREDENTIALS_ENCRYPTION_KEY) }));
 }
 
 export async function deleteAiSettings(): Promise<void> {
-  await redis.del(REDIS_KEYS.aiSettings());
+  await redis.del(aiSettingsKey());
 }

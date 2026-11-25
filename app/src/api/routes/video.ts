@@ -5,9 +5,12 @@ import { listSessions } from '../../domain/sessionStore';
 import { zoomOAuthConfigured } from '../../oauth/zoomOAuth';
 import { defaultZoomAuthMode } from '../../video/zoomAuth';
 import { forgetZoomToken, probeZoomCapabilities, zoomProvider } from '../../video';
+import { requireRole } from '../middleware/requireAuth';
 
 export async function videoRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/api/video/settings', async () => {
+  const adminGuard = { preHandler: requireRole('owner', 'admin') };
+
+  app.get('/api/video/settings', adminGuard, async () => {
     const s = await getVideoSettings();
     return {
       configured: !!(s.zoom || s.webinargeek),
@@ -17,7 +20,7 @@ export async function videoRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.put('/api/video/settings', async (req, reply) => {
+  app.put('/api/video/settings', adminGuard, async (req, reply) => {
     const b = req.body as {
       zoomAuthMode?: 's2s' | 'user';
       zoom?: { accountId?: string; clientId?: string; clientSecret?: string };
@@ -52,7 +55,7 @@ export async function videoRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Test whichever identity the request names — a connected host, or the account-wide app. */
-  app.post('/api/video/test', async (req) => {
+  app.post('/api/video/test', adminGuard, async (req) => {
     const b = (req.body || {}) as { connectionId?: string; zoomUserId?: string };
     return zoomProvider.test({ connectionId: b.connectionId, zoomUserId: b.zoomUserId });
   });
@@ -62,7 +65,7 @@ export async function videoRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Disconnect one host. Campaigns that pointed at it will report "reconnect" on their next sync. */
-  app.delete('/api/zoom/accounts/:userId', async (req, reply) => {
+  app.delete('/api/zoom/accounts/:userId', adminGuard, async (req, reply) => {
     const { userId } = req.params as { userId: string };
     if (!(await getZoomAccount(userId))) {
       reply.code(404).send({ error: 'Zoom account not connected' });
@@ -82,7 +85,7 @@ export async function videoRoutes(app: FastifyInstance): Promise<void> {
    * scope nothing else did), which means it needs a real, finished meeting. Prefer one hosted by this
    * account; fall back to any finished Zoom session.
    */
-  app.post('/api/zoom/accounts/:userId/probe', async (req, reply) => {
+  app.post('/api/zoom/accounts/:userId/probe', adminGuard, async (req, reply) => {
     const { userId } = req.params as { userId: string };
     const account = await getZoomAccount(userId);
     if (!account) {

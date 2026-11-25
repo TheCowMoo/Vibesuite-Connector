@@ -19,6 +19,9 @@ import { saveZoomAccount, saveZoomTokens } from '../../domain/zoomStore';
 import { getCampaign } from '../../domain/campaignStore';
 import { forgetZoomToken } from '../../video';
 import { bootstrapConnection } from '../../domain/bootstrap';
+import { getRequestWorkspace, requireRole } from '../middleware/requireAuth';
+import { runInWorkspace } from '../../domain/workspaceContext';
+import { DEFAULT_WORKSPACE_ID } from '../../domain/workspace';
 
 const STATE_TTL_SECONDS = 600;
 
@@ -35,11 +38,17 @@ async function consumeState(state: string): Promise<string | null> {
 }
 
 export async function oauthRoutes(app: FastifyInstance): Promise<void> {
+  const adminGuard = { preHandler: requireRole('owner', 'admin') };
+
   // --- Google OAuth ---
-  app.get('/oauth/google/start', async (req, reply) => {
+  app.get('/oauth/google/start', adminGuard, async (req, reply) => {
     const connectionId = (req.query as { connectionId?: string }).connectionId;
     if (!connectionId) {
       reply.code(400).send({ error: 'connectionId is required' });
+      return;
+    }
+    if (!(await getConnection(connectionId))) {
+      reply.code(404).send({ error: 'connection not found' });
       return;
     }
     const state = await storeState(connectionId);
@@ -86,10 +95,14 @@ export async function oauthRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // --- GHL OAuth ---
-  app.get('/oauth/ghl/start', async (req, reply) => {
+  app.get('/oauth/ghl/start', adminGuard, async (req, reply) => {
     const connectionId = (req.query as { connectionId?: string }).connectionId;
     if (!connectionId) {
       reply.code(400).send({ error: 'connectionId is required' });
+      return;
+    }
+    if (!(await getConnection(connectionId))) {
+      reply.code(404).send({ error: 'connection not found' });
       return;
     }
     const state = await storeState(connectionId);
@@ -130,7 +143,7 @@ export async function oauthRoutes(app: FastifyInstance): Promise<void> {
   // --- Zoom user OAuth (user-managed General App) ---
   // Accounts are authorised for a campaign, so the state carries the campaign id. The `zoom:` prefix
   // keeps a Google state from being replayed here.
-  app.get('/oauth/zoom/start', async (req, reply) => {
+  app.get('/oauth/zoom/start', adminGuard, async (req, reply) => {
     const { campaignId } = req.query as { campaignId?: string };
 
     if (!zoomOAuthConfigured()) {
@@ -148,8 +161,11 @@ export async function oauthRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
 
-    // Without a campaign this simply adds the host to the shared pool, ready to be picked later.
-    const state = await storeState(campaignId ? `zoom:campaign:${campaignId}` : 'zoom:pool');
+    // Without a campaign this simply adds the host to the workspace pool, ready to be picked later.
+    const workspaceId = getRequestWorkspace(req).workspaceId;
+    const state = await storeState(
+      campaignId ? `zoom:campaign:${campaignId}` : `zoom:pool:${workspaceId}`,
+    );
     try {
       return reply.redirect(buildZoomAuthUrl(state));
     } catch (err) {
@@ -177,42 +193,47 @@ export async function oauthRoutes(app: FastifyInstance): Promise<void> {
       reply.code(404).send({ error: 'campaign not found' });
       return;
     }
+    const workspaceId = campaign?.workspaceId
+      || (scope.startsWith('pool:') ? scope.slice('pool:'.length) : DEFAULT_WORKSPACE_ID);
 
     try {
-      const tokens = await exchangeZoomCode(code);
-      if (!tokens.refresh_token) {
-        reply.code(400).send({
-          error: 'Zoom did not return a refresh token — remove the app from Zoom and connect again',
+      return await runInWorkspace({ workspaceId, role: 'owner' }, async () => {
+        const tokens = await exchangeZoomCode(code);
+        if (!tokens.refresh_token) {
+          reply.code(400).send({
+            error: 'Zoom did not return a refresh token — remove the app from Zoom and connect again',
+          });
+          return;
+        }
+
+        const user = await fetchZoomUser(tokens.access_token);
+
+        // No report probe here on purpose: the users-report endpoint needs a scope attendance never
+        // uses. The first sync's participants call decides, and records Zoom's own reason if refused.
+        forgetZoomToken(user.id);
+
+        await saveZoomTokens(user.id, {
+          refreshToken: tokens.refresh_token,
+          accessToken: tokens.access_token,
+          expiresAt: expiryFrom(Date.now(), tokens.expires_in),
         });
-        return;
-      }
+        await saveZoomAccount({
+          userId: user.id,
+          workspaceId,
+          email: user.email,
+          displayName: user.displayName,
+          connectedAt: Date.now(),
+          reportAccess: 'unknown',
+        });
 
-      const user = await fetchZoomUser(tokens.access_token);
+        // Authorising from a campaign attaches that host to it, and stamps its linked video call, so
+        // the operator does not have to pick from a list immediately afterwards.
+        if (campaign) {
+          await applyCampaignZoomHost({ campaign, zoomUserId: user.id });
+        }
 
-      // No report probe here on purpose: the users-report endpoint needs a scope attendance never
-      // uses. The first sync's participants call decides, and records Zoom's own reason if refused.
-      forgetZoomToken(user.id);
-
-      await saveZoomTokens(user.id, {
-        refreshToken: tokens.refresh_token,
-        accessToken: tokens.access_token,
-        expiresAt: expiryFrom(Date.now(), tokens.expires_in),
+        return reply.redirect('/');
       });
-      await saveZoomAccount({
-        userId: user.id,
-        email: user.email,
-        displayName: user.displayName,
-        connectedAt: Date.now(),
-        reportAccess: 'unknown',
-      });
-
-      // Authorising from a campaign attaches that host to it, and stamps its linked video call, so
-      // the operator does not have to pick from a list immediately afterwards.
-      if (campaign) {
-        await applyCampaignZoomHost({ campaign, zoomUserId: user.id });
-      }
-
-      return reply.redirect('/');
     } catch (err) {
       reply.code(500).send({ error: zoomErrorDetail(err) });
     }

@@ -18,6 +18,14 @@
       <img src="/static/logo.png" alt="Vibesuite" class="brand__logo" />
     </a>
     <div class="topbar__right">
+      <div class="menu-wrap" id="workspaceWrap" hidden>
+        <button class="workspace-btn" id="workspaceBtn" data-menu-btn aria-haspopup="menu" aria-label="Switch workspace">
+          <span class="workspace-btn__mark" id="workspaceMark">W</span>
+          <span class="workspace-btn__name" id="workspaceName">Workspace</span>
+          <span class="workspace-btn__chev">&#9662;</span>
+        </button>
+        <div class="menu menu--right" id="workspaceMenu" data-menu role="menu"></div>
+      </div>
       <div class="menu-wrap" id="helpWrap">
         <button class="topbar__help" data-menu-btn aria-haspopup="menu" aria-label="Help" title="Help">?</button>
         <div class="menu menu--right" data-menu role="menu">
@@ -76,7 +84,7 @@
         <h1 class="page-head__title">Google accounts</h1>
         <p class="page-head__sub">Link a Google account so replies flow into GoHighLevel automatically.</p>
       </div>
-      <button class="btn btn--primary" id="newConnectionBtn">+ Link a Google account</button>
+      <button class="btn btn--primary" id="newConnectionBtn" data-admin>+ Link a Google account</button>
     </div>
 
     <div class="stats" id="stats"></div>
@@ -87,7 +95,7 @@
       <div class="empty__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div>
       <h2 class="empty__title">Link your first Google account</h2>
       <p class="empty__text">Link one to start turning calendar replies into GoHighLevel activity.</p>
-      <button class="btn btn--accent" id="emptyCta">+ Link a Google account</button>
+      <button class="btn btn--accent" id="emptyCta" data-admin>+ Link a Google account</button>
       <button class="btn btn--ghost" id="emptyTourCta" hidden>Take the 2-minute tour</button>
     </div>
   </section>
@@ -296,6 +304,17 @@
 
     <div id="statsBanner"></div>
     <div class="stats" id="statsKpis"></div>
+
+    <div class="card stats-insights" id="statsInsightsCard" hidden>
+      <div class="conn__head">
+        <div>
+          <h3 class="card__title">Suggested actions</h3>
+          <p class="muted">Built-in checks use this period's totals and historical copy patterns. Nothing changes until you press Do it.</p>
+        </div>
+        <button class="btn btn--outline btn--sm" id="statsInsightsCheck">Check this period</button>
+      </div>
+      <div id="statsInsights"></div>
+    </div>
 
     <div class="cards-2col">
       <div class="card">
@@ -578,6 +597,7 @@
           <span class="dropzone__file" id="listFileName"></span>
         </div>
         <textarea name="content" rows="6" placeholder="Or paste your contacts here — one email per line, or CSV"></textarea>
+        <span class="field__hint" id="listUploadHint" aria-live="polite"></span>
       </div>
     </form>
     <div class="modal__foot">
@@ -917,6 +937,7 @@
       <label class="field"><span class="field__label">Name (optional)</span><input name="name" /></label>
       <label class="field"><span class="field__label">Role</span>
         <select name="role">
+          <option value="viewer">Viewer — read only</option>
           <option value="member">Member — product access only</option>
           <option value="admin">Admin — can invite &amp; manage members</option>
           <option value="owner">Owner — full control</option>
@@ -933,6 +954,52 @@
 </div>
 
 <!-- Change password -->
+<!-- Create workspace -->
+<div class="backdrop" id="workspaceCreate" hidden>
+  <div class="modal modal--sm" role="dialog" aria-modal="true" aria-labelledby="workspaceCreateTitle">
+    <div class="modal__head">
+      <h2 class="modal__title" id="workspaceCreateTitle">New workspace</h2>
+      <button class="icon-btn" data-close="workspaceCreate" aria-label="Close">&times;</button>
+    </div>
+    <form id="workspaceCreateForm" novalidate>
+      <label class="field"><span class="field__label">Workspace name</span><input name="name" placeholder="e.g. Acme Events" maxlength="120" /></label>
+      <label class="field"><span class="field__label">Client logo URL (optional)</span><input name="logoUrl" placeholder="https://…" /></label>
+      <label class="field"><span class="field__label">Accent colour (optional)</span><input name="accentColor" placeholder="#0D163D" maxlength="7" /></label>
+      <p class="muted">This workspace gets its own accounts, lists, campaigns, calls, AI settings and team. You can switch back at any time.</p>
+      <div id="workspaceArchivedGate" hidden>
+        <p class="field__label" style="margin-top:16px">Archived workspaces</p>
+        <p class="muted">Restore a workspace you archived, or delete it permanently.</p>
+        <div id="workspaceArchivedList"></div>
+      </div>
+    </form>
+    <div class="modal__foot">
+      <span class="spacer"></span>
+      <button class="btn btn--ghost" data-close="workspaceCreate">Cancel</button>
+      <button class="btn btn--primary" id="workspaceCreateSave">Create workspace</button>
+    </div>
+  </div>
+</div>
+
+<!-- Permanently delete an archived workspace -->
+<div class="backdrop" id="workspaceDelete" hidden>
+  <div class="modal modal--sm" role="dialog" aria-modal="true" aria-labelledby="workspaceDeleteTitle">
+    <div class="modal__head">
+      <h2 class="modal__title" id="workspaceDeleteTitle">Delete workspace permanently</h2>
+      <button class="icon-btn" data-close="workspaceDelete" aria-label="Close">&times;</button>
+    </div>
+    <form id="workspaceDeleteForm" novalidate>
+      <p class="muted">This removes the workspace, its accounts, lists, campaigns, calls, documents, settings and history. It cannot be undone.</p>
+      <p class="muted">Type <strong id="workspaceDeleteNameLabel"></strong> to confirm.</p>
+      <label class="field"><span class="field__label">Workspace name</span><input id="workspaceDeleteName" autocomplete="off" /></label>
+    </form>
+    <div class="modal__foot">
+      <span class="spacer"></span>
+      <button class="btn btn--ghost" data-close="workspaceDelete">Cancel</button>
+      <button class="btn btn--danger" id="workspaceDeleteConfirm">Delete permanently</button>
+    </div>
+  </div>
+</div>
+
 <div class="backdrop" id="changePassword" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="changePasswordTitle">
     <div class="modal__head">
@@ -1004,12 +1071,18 @@
       </label>
     </div>
     <div class="field">
-      <label class="daychk"><input type="checkbox" id="campBatch" /><span>Send in batches (one round at a time)</span></label>
+      <label class="daychk"><input type="checkbox" id="campBatch" /><span>Send in bulk rounds (one event per variant)</span></label>
       <div class="invite-row" id="campBatchFields" hidden>
-        <label class="field"><span class="field__label">Recipients per account per round</span><input type="number" id="campBatchSize" min="1" max="1000" value="300" /></label>
+        <label class="field"><span class="field__label">Apply the size to</span>
+          <select id="campBatchMode">
+            <option value="per_variant">Each variant event</option>
+            <option value="per_account">All variants combined</option>
+          </select>
+        </label>
+        <label class="field"><span class="field__label" id="campBatchSizeLabel">Recipients per variant event</span><input type="number" id="campBatchSize" min="1" max="1000" value="300" /></label>
         <label class="field"><span class="field__label">Wait between rounds (hours)</span><input type="number" id="campBatchDelay" min="0" step="1" value="24" /></label>
       </div>
-      <span class="field__hint">Each active variant creates one event per account per round. Leave this off for one blast per account, sized by Max per day. Mailbox caps still apply, so a round can be smaller than the batch size.</span>
+      <span class="field__hint" id="campBatchHint">Each active variant creates its own event with up to 300 recipients. Leave this off for one blast per account, sized by Max per day.</span>
     </div>
     <div class="field"><span class="field__label">Who this will reach</span><div id="campAudience" aria-live="polite"><span class="muted">Pick a contact list to see who will be invited.</span></div></div>
     <div class="field"><span class="field__label">When it will finish</span><div id="campPlan" aria-live="polite"><span class="muted">Pick a contact list and at least one sending account to see the pace.</span></div>
@@ -1092,6 +1165,38 @@
   </div>
 </div>
 
+<!-- Campaign bulk rounds -->
+<div class="backdrop" id="campRoundsModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="campRoundsTitle">
+    <div class="modal__head">
+      <h2 class="modal__title" id="campRoundsTitle">Bulk sending rounds</h2>
+      <button class="icon-btn" data-close="campRoundsModal" aria-label="Close">&times;</button>
+    </div>
+    <div class="field">
+      <label class="daychk"><input type="checkbox" id="campRoundsEnabled" /><span>Send in bulk rounds</span></label>
+      <span class="field__hint">When off, the campaign uses one blast per account, sized by its Max per day.</span>
+    </div>
+    <div id="campRoundsFields">
+      <label class="field"><span class="field__label">Apply the size to</span>
+        <select id="campRoundsMode">
+          <option value="per_variant">Each variant event</option>
+          <option value="per_account">All variants combined</option>
+        </select>
+      </label>
+      <div class="invite-row">
+        <label class="field"><span class="field__label" id="campRoundsSizeLabel">Recipients per variant event</span><input type="number" id="campRoundsSize" min="1" max="1000" value="300" /></label>
+        <label class="field"><span class="field__label">Wait between rounds (hours)</span><input type="number" id="campRoundsDelay" min="0" step="1" value="24" /></label>
+      </div>
+    </div>
+    <p class="hint" id="campRoundsHint"></p>
+    <div class="modal__foot">
+      <span class="spacer"></span>
+      <button class="btn btn--ghost" data-close="campRoundsModal">Cancel</button>
+      <button class="btn btn--primary" id="campRoundsSave">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- Campaign Zoom host -->
 <div class="backdrop" id="campZoomModal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="campZoomTitle">
@@ -1127,6 +1232,29 @@
       <button class="btn btn--ghost" id="campaignExport">Export stats</button>
       <span class="spacer"></span>
       <button class="btn btn--ghost" data-close="campaignDetail">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Export campaign people -->
+<div class="backdrop" id="crmExportModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="crmExportTitle">
+    <div class="modal__head">
+      <h2 class="modal__title" id="crmExportTitle">Export people as CSV</h2>
+      <button class="icon-btn" data-close="crmExportModal" aria-label="Close">&times;</button>
+    </div>
+    <p class="crm-export__campaign" id="crmExportCampaign"></p>
+    <div class="field crm-reply" role="group" aria-label="Reply">
+      <span class="field__label">Reply</span>
+      <div id="crmExportReplyChoices"></div>
+      <div id="crmExportReplyPresets"></div>
+    </div>
+    <p class="hint" id="crmExportHint">Leave every reply unchecked to include all replies.</p>
+    <p class="crm-export__count" id="crmExportCount">Counting…</p>
+    <div class="modal__foot">
+      <span class="spacer"></span>
+      <button class="btn btn--ghost" data-close="crmExportModal">Cancel</button>
+      <button class="btn btn--primary" id="crmExportDownload">Download CSV</button>
     </div>
   </div>
 </div>

@@ -17,6 +17,7 @@ import { createCalendarClient } from '../google/auth';
 import { listConnections } from './connectionStore';
 import { getSenderProfile } from './senderStore';
 import { forEachLimit } from './concurrency';
+import { currentWorkspaceId } from './workspaceContext';
 import {
   DNSBL_ZONES,
   buildDomainReport,
@@ -345,11 +346,16 @@ export async function collectSendingDomains(): Promise<SendingDomainCollection> 
 
 /* ---- Cache ---------------------------------------------------------------------------------- */
 
+function domainIndexKey(): string {
+  const workspaceId = currentWorkspaceId();
+  return workspaceId ? REDIS_KEYS.workspaceDomainHealthIndex(workspaceId) : REDIS_KEYS.domainHealthIndex();
+}
+
 export async function saveDomainReport(report: DomainCoreReport): Promise<void> {
   const ttlSeconds = Math.max(60, env.DOMAIN_HEALTH_CACHE_MINUTES * 60);
   await redis
     .multi()
-    .sadd(REDIS_KEYS.domainHealthIndex(), report.domain)
+    .sadd(domainIndexKey(), report.domain)
     .set(REDIS_KEYS.domainHealth(report.domain), JSON.stringify(report), 'EX', ttlSeconds)
     .exec();
 }
@@ -367,9 +373,9 @@ async function readDomainReport(domain: string): Promise<DomainCoreReport | null
 /** Keep `domain:health:index` to the domains that still belong to a sending account. */
 async function pruneDomainIndex(liveDomains: string[]): Promise<void> {
   try {
-    const indexed = await redis.smembers(REDIS_KEYS.domainHealthIndex());
+    const indexed = await redis.smembers(domainIndexKey());
     const stale = indexed.filter((domain) => !liveDomains.includes(domain));
-    if (stale.length > 0) await redis.srem(REDIS_KEYS.domainHealthIndex(), ...stale);
+    if (stale.length > 0) await redis.srem(domainIndexKey(), ...stale);
   } catch {
     // Best effort only: a missing index never blocks the report.
   }

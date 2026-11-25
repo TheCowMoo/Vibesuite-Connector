@@ -3,14 +3,11 @@ import { logger } from '../lib/logger';
 import { generateJson } from '../lib/ai';
 import { getAiSettings, type AiSettings } from '../domain/aiSettings';
 import { getAllKnowledge } from '../domain/knowledgeStore';
+import { clearWorkspace, enterWorkspace } from '../domain/workspaceContext';
+import { DEFAULT_WORKSPACE_ID } from '../domain/workspace';
 import { retrieveContext } from '../domain/retrieval';
 import { getList, saveListResult } from '../domain/listStore';
-import {
-  assertSegmentable,
-  listDataRows,
-  LIST_MAX_CHARS,
-  LIST_MAX_ROWS,
-} from '../domain/listSegment';
+import { assertSegmentable, listDataRows } from '../domain/listSegment';
 import {
   ASSIGNMENT_SYSTEM_PROMPT,
   batchRows,
@@ -123,6 +120,7 @@ async function callAssignment(
  * resumes without spending the same AI tokens again.
  */
 export async function processListSegmentation(listId: string, runId: string): Promise<void> {
+  clearWorkspace();
   const rec = await getList(listId);
   if (!rec) {
     const status = await getListSegmentStatus(listId);
@@ -137,6 +135,7 @@ export async function processListSegmentation(listId: string, runId: string): Pr
     return;
   }
 
+  enterWorkspace({ workspaceId: rec.workspaceId || DEFAULT_WORKSPACE_ID, role: 'owner' });
   const rows = listDataRows(rec.content);
   const existing = await getListSegmentStatus(listId);
   if (existing && existing.runId !== runId) return;
@@ -161,7 +160,12 @@ export async function processListSegmentation(listId: string, runId: string): Pr
 
   let stopped = false;
   try {
-    assertSegmentable(rows, rec.content.length, LIST_MAX_ROWS, LIST_MAX_CHARS);
+    assertSegmentable(
+      rows,
+      rec.content.length,
+      env.LIST_MAX_ROWS,
+      env.LIST_MAX_UPLOAD_MB * 1024 * 1024,
+    );
 
     const settings = await getAiSettings();
     if (!settings || !settings.apiKey) {

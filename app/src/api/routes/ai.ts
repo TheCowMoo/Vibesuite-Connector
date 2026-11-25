@@ -8,6 +8,9 @@ import {
   type AiSettings,
 } from '../../domain/aiSettings';
 import { generateText } from '../../lib/ai';
+import { getRequestWorkspace, requireRole } from '../middleware/requireAuth';
+import { requireWorkspaceFeature } from '../middleware/workspacePlan';
+import { getWorkspace } from '../../domain/workspaceStore';
 
 interface SaveBody {
   provider: AiProvider;
@@ -17,11 +20,16 @@ interface SaveBody {
 }
 
 export async function aiRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/api/ai/settings', async () => {
+  const guard = { preHandler: requireRole('owner', 'admin') };
+
+  app.get('/api/ai/settings', guard, async (req) => {
+    const workspace = await getWorkspace(getRequestWorkspace(req).workspaceId);
+    const enabled = workspace ? workspace.plan.limits.aiEnabled : true;
     const s = await getAiSettings();
-    if (!s) return { configured: false, defaults: AI_DEFAULTS };
+    if (!s) return { configured: false, enabled, defaults: AI_DEFAULTS };
     return {
       configured: true,
+      enabled,
       provider: s.provider,
       model: s.model,
       baseUrl: s.baseUrl,
@@ -30,7 +38,8 @@ export async function aiRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.put('/api/ai/settings', async (req, reply) => {
+  app.put('/api/ai/settings', guard, async (req, reply) => {
+    if (!(await requireWorkspaceFeature(req, reply, 'ai'))) return;
     const b = req.body as SaveBody;
     if (!b.provider) {
       reply.code(400).send({ error: 'provider is required' });
@@ -54,7 +63,8 @@ export async function aiRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, apiKeyMasked: maskKey(apiKey) };
   });
 
-  app.post('/api/ai/test', async (req, reply) => {
+  app.post('/api/ai/test', guard, async (req, reply) => {
+    if (!(await requireWorkspaceFeature(req, reply, 'ai'))) return;
     const s = await getAiSettings();
     if (!s || !s.apiKey) {
       reply.code(400).send({ error: 'AI settings not configured. Set it in Settings → AI.' });

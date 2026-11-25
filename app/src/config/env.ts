@@ -75,7 +75,7 @@ const EnvSchema = z.object({
   SYNC_RETRY_ATTEMPTS: z.coerce.number().int().positive().default(5),
   SYNC_BACKOFF_DELAY_MS: z.coerce.number().int().positive().default(2000),
   // Large-list AI segmentation runs in the worker. Batches keep each request small enough for
-  // provider context/output limits; a 50k list is roughly 100 requests at the default size.
+  // provider context/output limits; a 100k list is roughly 200 requests at the default size.
   LIST_SEGMENT_QUEUE_NAME: z.string().default('list-segment-queue'),
   LIST_SEGMENT_BATCH_SIZE: z.coerce.number().int().min(50).max(2000).default(500),
   LIST_SEGMENT_TAXONOMY_SAMPLE: z.coerce.number().int().min(20).max(2000).default(500),
@@ -83,6 +83,12 @@ const EnvSchema = z.object({
   LIST_SEGMENT_JOB_CONCURRENCY: z.coerce.number().int().min(1).max(5).default(1),
   LIST_SEGMENT_STATUS_TTL_HOURS: z.coerce.number().int().positive().default(168),
   LIST_SEGMENT_CHECKPOINT_TTL_HOURS: z.coerce.number().int().positive().default(24),
+  // Contact-list uploads. Large files are sent in chunks, so these are storage/validation
+  // ceilings rather than one HTTP body limit. Keep the chunk size below the 25 MB edge limit.
+  LIST_MAX_ROWS: z.coerce.number().int().min(1).max(500_000).default(100_000),
+  LIST_MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(1024).default(100),
+  LIST_UPLOAD_CHUNK_MB: z.coerce.number().int().min(1).max(8).default(4),
+  LIST_UPLOAD_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(60),
   // Catch-up sweep so a dropped push notification cannot strand an RSVP. 0 disables it.
   SYNC_RECONCILE_INTERVAL_MS: z.coerce.number().int().min(0).default(900000),
   INVITE_DELAY_MS: z.coerce.number().int().min(0).default(300),

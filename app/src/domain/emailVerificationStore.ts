@@ -2,6 +2,7 @@ import { redis } from '../queue/connection';
 import { REDIS_KEYS } from '../config/constants';
 import { env } from '../config/env';
 import type { GhlEmailVerification } from '../ghl/emailVerification';
+import { currentWorkspaceId } from './workspaceContext';
 
 /** The normalized result GHL returned for one address, cached across lists/campaigns. */
 export type StoredEmailVerification = GhlEmailVerification;
@@ -30,10 +31,24 @@ function parse(raw: string | null | undefined): StoredEmailVerification | null {
   }
 }
 
+function cacheKey(email: string): string {
+  const workspaceId = currentWorkspaceId();
+  return workspaceId
+    ? REDIS_KEYS.workspaceEmailVerifyCache(workspaceId, email)
+    : REDIS_KEYS.emailVerifyCache(email);
+}
+
+async function readCache(email: string): Promise<string | null> {
+  const workspaceId = currentWorkspaceId();
+  let raw = await redis.get(cacheKey(email));
+  if (!raw && workspaceId === 'default') raw = await redis.get(REDIS_KEYS.emailVerifyCache(email));
+  return raw;
+}
+
 export async function getCachedEmailVerification(email: string): Promise<StoredEmailVerification | null> {
   const normalized = normalizeVerificationEmail(email);
   if (!normalized) return null;
-  return parse(await redis.get(REDIS_KEYS.emailVerifyCache(normalized)));
+  return parse(await readCache(normalized));
 }
 
 /** Batch cache read. Returns one map keyed by normalized email. */
@@ -44,7 +59,7 @@ export async function getCachedEmailVerifications(
   const out = new Map<string, StoredEmailVerification>();
   if (!unique.length) return out;
 
-  const values = await redis.mget(unique.map((email) => REDIS_KEYS.emailVerifyCache(email)));
+  const values = await Promise.all(unique.map((email) => readCache(email)));
   unique.forEach((email, index) => {
     const value = parse(values[index]);
     if (value) out.set(email, value);
@@ -56,7 +71,7 @@ export async function saveCachedEmailVerification(result: StoredEmailVerificatio
   const email = normalizeVerificationEmail(result.address);
   if (!email) return;
   await redis.set(
-    REDIS_KEYS.emailVerifyCache(email),
+    cacheKey(email),
     JSON.stringify({ ...result, address: email }),
     'EX',
     CACHE_TTL_SECONDS,
@@ -72,7 +87,7 @@ export async function saveCachedEmailVerifications(
     const email = normalizeVerificationEmail(result.address);
     if (!email) continue;
     pipe.set(
-      REDIS_KEYS.emailVerifyCache(email),
+      cacheKey(email),
       JSON.stringify({ ...result, address: email }),
       'EX',
       CACHE_TTL_SECONDS,

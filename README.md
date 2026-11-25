@@ -42,6 +42,36 @@ A **connection** binds one Google Calendar to one GHL location:
 
 All runtime state is namespaced by connection id in Redis (`conn:{id}:*`).
 
+## Workspaces (client isolation)
+
+A **workspace** is the top-level tenant and the thing you show a client. Every connection, contact
+list, campaign, call, invitation, document, AI setting, Zoom host, webhook setting and Advisor
+analysis belongs to exactly one workspace. Nothing is shared between workspaces except the global
+user identity (name, email, password) and DNS reputation results.
+
+- The topbar switcher lists only workspaces you are a member of. The active workspace is stored in
+  an HttpOnly cookie and re-validated on every request; the browser never supplies a trusted
+  workspace id.
+- One login can hold a different role in each workspace: **owner**, **admin**, **member** or
+  **viewer**. Viewer is read-only and is the intended client stakeholder role.
+- Guessing another workspace's connection/list/campaign/call id returns `404`, because every store
+  filters by the server-resolved workspace before returning a record.
+- Branding (name, logo URL, accent colour, invite from-name) is applied to the panel, invite pages
+  and system email.
+- Plans are assigned manually by the agency. Limits (connections, members, active campaigns,
+  monthly invitations, AI, deliverability, custom branding) are enforced server-side.
+- Owners can **archive**, **restore**, **export** (JSON, credentials and invite links removed) and,
+  after archiving, **permanently delete** a workspace. Archived workspaces stay visible in
+  **Settings → Data, audit & archived workspaces** and in the first-run workspace modal.
+
+Existing single-workspace installations are migrated into a stable **Default workspace**:
+
+```bash
+cd app
+npm run migrate:workspaces -- --dry-run   # report only
+npm run migrate:workspaces                # idempotent; keeps old keys for rollback
+```
+
 ## Repo layout
 
 ```
@@ -61,11 +91,16 @@ app/tests/             unit tests (transform, dedupe, crypto)
 ## Login, team, and password resets
 
 Auth is off by default (`AUTH_ENABLED=false`). When enabled, the panel uses Redis-backed sessions and
-has three roles:
+four **per-workspace** roles:
 
-- **owner** — manages everyone, including other owners/admins;
-- **admin** — manages members only, and can invite members only;
-- **member** — uses the product, no Team tab.
+- **owner** — workspace settings, branding, plan, people, archive/restore/export/delete, and all data;
+- **admin** — integrations, accounts, campaigns, sends, settings and members (but not owner actions);
+- **member** — day-to-day campaigns, lists, calls and invitations; no credentials or team/plan;
+- **viewer** — read-only access, including client reporting; every write is rejected server-side.
+
+A global user account can be a member of several workspaces with a different role in each. The
+topbar switcher changes the active workspace; the server derives it from the workspace cookie and
+verifies membership on every request.
 
 There are no temporary passwords. Users reset through a one-time `/reset-password?token=…` link; owners
 and admins can generate or email that link from **Team**, and can **Sign out everywhere**. Reset email
@@ -140,7 +175,13 @@ sending account, Zoom attendance, RSVP history and a campaign-scoped note on one
 CSV export; it is available per campaign under **Details → People** and as a full view under *Insights*.
 The **Statistics** tab rolls every campaign and session into one view — invitations per day, reply mix,
 per-mailbox results and top campaigns — and shows clearly-labelled sample data on a brand-new account
-instead of a wall of zeros (nothing is stored).
+instead of a wall of zeros (nothing is stored). Its owner/admin **Suggested actions** card reuses the
+Assistant’s stored analysis for the selected period, with read-only verification, attendance and copy
+insights plus server-generated links; period changes do not spend an AI request.
+
+Use the topbar **workspace switcher** to move between client workspaces. Settings shows the active
+workspace's plan/usage, branding, accounts, people, a workspace audit trail, and archived-workspace
+restore/export/delete controls. A new workspace starts with a setup checklist on the Campaigns view.
 
 For a task-by-task walkthrough — what a campaign is for, how to start one, what the statuses mean, and
 how to read the numbers — see [`docs/USING.md`](docs/USING.md).
@@ -185,6 +226,17 @@ Key counters: `webhook_received_total`, `webhook_rejected_total`, `jobs_enqueued
 
 | Method | Path | Purpose |
 |---|---|---|
+| GET | `/api/workspaces` | workspaces you belong to (pass `?includeArchived=1` for archived ones) |
+| POST | `/api/workspaces` | create a client workspace (owner/admin of the current workspace) |
+| POST | `/api/workspaces/:id/switch` | set the active workspace after membership validation |
+| PATCH | `/api/workspaces/:id` | update workspace name/branding |
+| PATCH | `/api/workspaces/:id/plan` | manual plan tier/limits (billing owner only) |
+| GET | `/api/workspaces/:id/usage` | plan limits plus current account/member/campaign usage |
+| GET | `/api/workspaces/:id/audit` | recent workspace audit entries (owner/admin) |
+| GET | `/api/workspaces/:id/export` | JSON export without credentials or invite links |
+| POST | `/api/workspaces/:id/archive` | archive a workspace (owner) |
+| POST | `/api/workspaces/:id/restore` | restore an archived workspace (owner) |
+| DELETE | `/api/workspaces/:id` | permanently purge an archived workspace (owner, name confirmation) |
 | GET | `/api/connections` | list connections (secrets stripped) |
 | POST | `/api/connections` | create connection (`pending_google`) |
 | GET | `/api/connections/:id` | get one connection |
@@ -196,12 +248,18 @@ Key counters: `webhook_received_total`, `webhook_rejected_total`, `jobs_enqueued
 | GET | `/oauth/ghl/start?connectionId=` | redirect to GHL OAuth |
 | GET | `/oauth/ghl/callback` | complete GHL OAuth |
 | POST | `/api/connections/:id/email-verification/test` | one-address GHL verification readiness probe |
+| POST | `/api/list-uploads` | start a chunked/resumable list upload |
+| PUT | `/api/list-uploads/:id/chunks/:index` | store one text chunk (small request) |
+| POST | `/api/list-uploads/:id/complete` | assemble, validate and create the list |
+| DELETE | `/api/list-uploads/:id` | discard an in-flight upload |
 | POST | `/api/lists/:id/verify` | queue a list-wide GHL email-verification run |
 | GET | `/api/lists/:id/verify` | verification status and counts |
 | POST | `/api/lists/:id/verify/cancel` | cancel a running verification |
 | GET | `/api/campaigns/:id/verification` | verification summary for a campaign audience |
 | POST | `/api/campaigns/:id/copy-suggestions` | AI copy suggestions from saved copy, stats and historical patterns (read-only) |
 | GET | `/api/stats/overview?days=30` | cross-campaign statistics (1–365 days) |
+| POST | `/api/advisor/analyze` | run the built-in + optional AI check for `{days}` (owner/admin; 1–365, default 30) |
+| GET | `/api/advisor` | stored Assistant analysis, apply log and privacy appendix (owner/admin) |
 | GET | `/api/stats/export?scope=campaigns&period=all` | download one statistics table as CSV or JSON |
 | GET | `/api/campaigns/:id/crm` | per-person campaign CRM (filters + pagination) |
 | GET | `/api/campaigns/:id/crm/export` | all filtered campaign people as CSV |
@@ -215,6 +273,10 @@ Key counters: `webhook_received_total`, `webhook_rejected_total`, `jobs_enqueued
 
 ## Notes & caveats
 
+- **Large lists upload in chunks.** The browser splits a file into small requests and the API
+  reassembles it before creating the normal list record. Defaults are 100 MB / 100,000 rows and a
+  4 MB chunk, configurable with `LIST_MAX_UPLOAD_MB`, `LIST_MAX_ROWS`, and `LIST_UPLOAD_CHUNK_MB`.
+  Abandoned uploads expire with `LIST_UPLOAD_TTL_MINUTES`.
 - **Simple post-call webhooks need no GHL account.** `PUT /api/sessions/:id/result-webhooks` maps
   Attended / Brief visit / No-show / Walk-in to optional URLs. Every matching person gets the normal
   per-person attendance payload; the dispatch is independent of GHL tags, workflows and action accounts.

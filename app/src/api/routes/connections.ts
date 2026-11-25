@@ -24,6 +24,8 @@ import { bootstrapConnection } from '../../domain/bootstrap';
 import { getSnapshot } from '../../domain/snapshotStore';
 import { describeGhlVerificationError, verifyEmailWithGhl } from '../../ghl/emailVerification';
 import { env } from '../../config/env';
+import { getRequestWorkspace, requireRole } from '../middleware/requireAuth';
+import { getWorkspace } from '../../domain/workspaceStore';
 
 interface CreateConnectionBody {
   name?: string;
@@ -57,6 +59,8 @@ interface UpdateConnectionBody {
 }
 
 export async function connectionRoutes(app: FastifyInstance): Promise<void> {
+  const adminGuard = { preHandler: requireRole('owner', 'admin') };
+
   app.get('/api/connections', async () => {
     const conns = await listConnections();
     return { connections: conns.map(publicConnection) };
@@ -72,14 +76,32 @@ export async function connectionRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get('/api/connections/:id/snapshot', async (req, reply) => {
-    const snapshot = await getSnapshot((req.params as { id: string }).id);
+    const id = (req.params as { id: string }).id;
+    if (!(await getConnection(id))) {
+      reply.code(404).send({ error: 'not found' });
+      return;
+    }
+    const snapshot = await getSnapshot(id);
     return { snapshot };
   });
 
-  app.post('/api/connections', async (req, reply) => {
+  app.post('/api/connections', adminGuard, async (req, reply) => {
     const body = req.body as CreateConnectionBody;
     if (!body.googleCalendarId) {
       reply.code(400).send({ error: 'googleCalendarId is required' });
+      return;
+    }
+
+    const workspace = await getWorkspace(getRequestWorkspace(req).workspaceId);
+    if (!workspace) {
+      reply.code(404).send({ error: 'workspace not found' });
+      return;
+    }
+    const existing = await listConnections();
+    if (existing.length >= workspace.plan.limits.maxConnections) {
+      reply.code(403).send({
+        error: `This workspace can link ${workspace.plan.limits.maxConnections} Google account${workspace.plan.limits.maxConnections === 1 ? '' : 's'} on the ${workspace.plan.tier} plan.`,
+      });
       return;
     }
 
@@ -104,7 +126,7 @@ export async function connectionRoutes(app: FastifyInstance): Promise<void> {
     reply.code(201).send({ connection: publicConnection(conn) });
   });
 
-  app.patch('/api/connections/:id', async (req, reply) => {
+  app.patch('/api/connections/:id', adminGuard, async (req, reply) => {
     const id = (req.params as { id: string }).id;
     const conn = await getConnection(id);
     if (!conn) {
@@ -185,7 +207,7 @@ export async function connectionRoutes(app: FastifyInstance): Promise<void> {
     return { connection: publicConnection(conn) };
   });
 
-  app.post('/api/connections/:id/bootstrap', async (req, reply) => {
+  app.post('/api/connections/:id/bootstrap', adminGuard, async (req, reply) => {
     const id = (req.params as { id: string }).id;
     const conn = await getConnection(id);
     if (!conn) {
@@ -206,7 +228,7 @@ export async function connectionRoutes(app: FastifyInstance): Promise<void> {
    * This is intentionally explicit: it proves the location's LC Email/Mailgun setup, the token's
    * `lc-email.readonly` scope and the wallet charge before any list-wide run can spend money.
    */
-  app.post('/api/connections/:id/email-verification/test', async (req, reply) => {
+  app.post('/api/connections/:id/email-verification/test', adminGuard, async (req, reply) => {
     const conn = await getConnection((req.params as { id: string }).id);
     if (!conn) {
       reply.code(404).send({ error: 'not found' });
@@ -239,8 +261,12 @@ export async function connectionRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.delete('/api/connections/:id', async (req, reply) => {
+  app.delete('/api/connections/:id', adminGuard, async (req, reply) => {
     const id = (req.params as { id: string }).id;
+    if (!(await getConnection(id))) {
+      reply.code(404).send({ error: 'not found' });
+      return;
+    }
     await deleteConnection(id);
     return { ok: true };
   });

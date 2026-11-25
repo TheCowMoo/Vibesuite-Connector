@@ -265,7 +265,7 @@
     return fetch(path, opts).then(function (res) {
 
       if (res.status === 413) {
-        throw new Error('That upload is too large. The server accepts up to 25 MB; split the file or remove unused columns.');
+        throw new Error('That request is too large. For a large contact list, use the file picker so it uploads in chunks.');
       }
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok) throw new Error(data.error || res.statusText);
@@ -297,6 +297,11 @@
     if (name === 'senders' && authState.enabled && !isAdmin()) name = 'connections';
     if (name === 'advisor' && authState.enabled && !isAdmin()) name = 'connections';
     if (name === 'deliverability' && authState.enabled && !isAdmin()) name = 'connections';
+    if (name === 'deliverability' && authState.workspace && authState.workspace.plan
+        && authState.workspace.plan.limits && !authState.workspace.plan.limits.deliverabilityEnabled) {
+      toast('Deliverability checks are not included in this workspace plan.', 'error');
+      name = 'connections';
+    }
     $$('.rail__link').forEach(function (b) { b.classList.toggle('is-active', b.dataset.view === name); });
     $('#view-connections').hidden = name !== 'connections';
     $('#view-lists').hidden = name !== 'lists';
@@ -409,22 +414,25 @@
     list.innerHTML = '';
 
     cs.forEach(function (c) {
+      var privileged = isAdmin() || !authState.enabled;
       var googleAuth = c.googleAuthType === 'service_account' ? 'Service account' : 'OAuth';
       var ghlAuth = c.ghlAuthType === 'api_token' ? 'API token' : 'OAuth';
 
       var primary = '';
-      if (c.status === 'pending_google') {
+      if (privileged && c.status === 'pending_google') {
         primary = '<a class="btn btn--accent btn--sm" href="/oauth/google/start?connectionId=' + encodeURIComponent(c.id) + '">Connect Google</a>';
       }
 
       var items = '';
-      items += '<a class="menu__item" href="/oauth/google/start?connectionId=' + encodeURIComponent(c.id) + '">' + icon('calendar') + '<span>Reconnect Google</span></a>';
-      if (c.ghlAuthType === 'oauth') {
-        items += '<a class="menu__item" href="/oauth/ghl/start?connectionId=' + encodeURIComponent(c.id) + '">' + icon('link') + '<span>Connect GHL</span></a>';
+      if (privileged) {
+        items += '<a class="menu__item" href="/oauth/google/start?connectionId=' + encodeURIComponent(c.id) + '">' + icon('calendar') + '<span>Reconnect Google</span></a>';
+        if (c.ghlAuthType === 'oauth') {
+          items += '<a class="menu__item" href="/oauth/ghl/start?connectionId=' + encodeURIComponent(c.id) + '">' + icon('link') + '<span>Connect GHL</span></a>';
+        }
+        items += menuBtn('attendanceAutomations', 'After-call action templates', 'sliders', c.id);
+        items += menuBtn('verifyEmailTest', 'Test email verification', 'check', c.id);
+        items += menuBtn('delete', 'Delete', 'trash', c.id, true);
       }
-      items += menuBtn('attendanceAutomations', 'After-call action templates', 'sliders', c.id);
-      items += menuBtn('verifyEmailTest', 'Test email verification', 'check', c.id);
-      items += menuBtn('delete', 'Delete', 'trash', c.id, true);
 
       var card = document.createElement('div');
       card.className = 'conn';
@@ -439,13 +447,15 @@
         '<div class="conn__actions">' +
           primary +
           '<button class="btn btn--outline btn--sm" data-action="detail" data-id="' + esc(c.id) + '">Details</button>' +
-          '<button class="btn btn--outline btn--sm" data-action="edit" data-id="' + esc(c.id) + '">Edit</button>' +
-          '<button class="btn btn--ghost btn--sm" data-action="automations" data-id="' + esc(c.id) + '">Automations</button>' +
-          '<button class="btn btn--ghost btn--sm" data-action="bootstrap" data-id="' + esc(c.id) + '">Bootstrap</button>' +
-          '<div class="menu-wrap">' +
-            '<button class="btn btn--menu btn--sm" data-menu-btn aria-label="More actions" aria-haspopup="menu" title="More actions">' + icon('more') + '</button>' +
-            '<div class="menu" data-menu role="menu">' + items + '</div>' +
-          '</div>' +
+          (privileged
+            ? '<button class="btn btn--outline btn--sm" data-action="edit" data-id="' + esc(c.id) + '">Edit</button>' +
+              '<button class="btn btn--ghost btn--sm" data-action="automations" data-id="' + esc(c.id) + '">Automations</button>' +
+              '<button class="btn btn--ghost btn--sm" data-action="bootstrap" data-id="' + esc(c.id) + '">Bootstrap</button>' +
+              '<div class="menu-wrap">' +
+                '<button class="btn btn--menu btn--sm" data-menu-btn aria-label="More actions" aria-haspopup="menu" title="More actions">' + icon('more') + '</button>' +
+                '<div class="menu" data-menu role="menu">' + items + '</div>' +
+              '</div>'
+            : '') +
         '</div>';
       list.appendChild(card);
     });
@@ -3794,17 +3804,293 @@
   function loadInfo() {
     $('#settingsCards').innerHTML = '<div class="skeleton skel-card" style="height:180px"></div><div class="skeleton skel-card" style="height:180px"></div>';
     return api('/api/info').then(function (info) {
-      $('#settingsCards').innerHTML = aiCard() + videoCard() + securityCard(info) + brandingCard();
-      wireAi();
-      loadAiSettings();
-      wireVideo();
+      var cards = workspaceBrandingCard() + workspacePlanCard();
+      if (isAdmin()) cards += aiCard() + videoCard() + securityCard(info) + workspaceLifecycleCard();
+      $('#settingsCards').innerHTML = cards;
+      wireWorkspaceSettings();
+      loadWorkspaceUsage();
+      loadWorkspaceLifecycle();
+      if (isAdmin()) {
+        wireAi();
+        loadAiSettings();
+        wireVideo();
+      }
     }).catch(function (err) { $('#settingsCards').innerHTML = '<div class="card"><p class="muted">' + esc(err.message) + '</p></div>'; });
   }
-  function brandingCard() {
-    return '<div class="card"><h3 class="card__title">Branding</h3>' +
-      '<div class="brand-swatch"><img src="/static/logo.png" alt="Vibesuite logo" class="brand-swatch__logo" /></div>' +
-      '<p class="muted">Vibesuite — turns Google Calendar replies into GoHighLevel activity.</p></div>';
+
+  function workspaceBrandingCard() {
+    var workspace = authState.workspace;
+    if (!workspace) {
+      return '<div class="card" id="workspaceSettingsCard"><h3 class="card__title">Workspace &amp; branding</h3>' +
+        '<p class="muted">Sign in to manage a client workspace.</p></div>';
+    }
+    var branding = workspace.branding || {};
+    var canEdit = isAdmin();
+    return '<div class="card" id="workspaceSettingsCard">' +
+      '<h3 class="card__title">Workspace &amp; branding</h3>' +
+      '<p class="muted">This name, logo and accent colour are shown to everyone in <strong>' + esc(workspace.name) + '</strong>.</p>' +
+      '<div class="sender__grid">' +
+        '<label class="field"><span class="field__label">Workspace name</span><input id="wsBrandName" value="' + esc(workspace.name) + '"' + (canEdit ? '' : ' disabled') + ' /></label>' +
+        '<label class="field"><span class="field__label">Logo URL</span><input id="wsBrandLogo" placeholder="https://…" value="' + esc(branding.logoUrl || '') + '"' + (canEdit ? '' : ' disabled') + ' /></label>' +
+        '<label class="field"><span class="field__label">Accent colour</span><input id="wsBrandAccent" placeholder="#0D163D" value="' + esc(branding.accentColor || '') + '"' + (canEdit ? '' : ' disabled') + ' /></label>' +
+        '<label class="field"><span class="field__label">Invite email from name</span><input id="wsBrandFromName" placeholder="Client name" value="' + esc(branding.fromName || '') + '"' + (canEdit ? '' : ' disabled') + ' /></label>' +
+      '</div>' +
+      (canEdit
+        ? '<div class="conn__actions"><button class="btn btn--primary btn--sm" id="wsBrandSave">Save workspace</button></div>'
+        : '<p class="muted">Only a workspace owner or admin can change branding.</p>') +
+      '</div>';
   }
+
+  function workspacePlanCard() {
+    var workspace = authState.workspace;
+    if (!workspace) return '';
+    var plan = workspace.plan || {};
+    var canBill = !!(authState.user && workspace.billingOwnerId === authState.user.id);
+    var tiers = [
+      ['trial', 'Trial'], ['starter', 'Starter'], ['growth', 'Growth'],
+      ['agency', 'Agency'], ['custom', 'Custom']
+    ];
+    return '<div class="card"><h3 class="card__title">Plan &amp; usage</h3>' +
+      '<p class="muted">Current plan: <strong>' + esc(plan.tier || 'trial') + '</strong>. Plan changes are manual in this version.</p>' +
+      '<div id="wsUsage" class="muted">Loading usage…</div>' +
+      (canBill
+        ? '<div class="conn__actions"><label class="field" style="margin:0;min-width:180px"><span class="field__label">Plan</span><select id="wsPlanTier">' +
+          tiers.map(function (tier) {
+            return '<option value="' + tier[0] + '"' + (plan.tier === tier[0] ? ' selected' : '') + '>' + tier[1] + '</option>';
+          }).join('') +
+          '</select></label><button class="btn btn--outline btn--sm" id="wsPlanSave">Save plan</button></div>'
+        : '<p class="muted">The agency billing owner controls this workspace’s plan.</p>') +
+      (isOwner() ? '<div class="conn__actions"><button class="btn btn--danger btn--sm" id="wsArchive">Archive workspace</button></div>' : '') +
+      '</div>';
+  }
+  function loadWorkspaceUsage() {
+    var el = document.getElementById('wsUsage');
+    var workspace = authState.workspace;
+    if (!el || !workspace) return;
+    api('/api/workspaces/' + encodeURIComponent(workspace.id) + '/usage')
+      .then(function (d) {
+        var limits = d.limits || {};
+        var usage = d.usage || {};
+        var counts = d.counts || {};
+        el.innerHTML = '<div class="summary">' +
+          '<div class="summary__item"><span class="summary__value">' + (usage.invitationsSent || 0).toLocaleString() + ' / ' + (limits.monthlyInvitations || 0).toLocaleString() + '</span><span class="summary__label">invitations this month</span></div>' +
+          '<div class="summary__item"><span class="summary__value">' + (counts.connections || 0) + ' / ' + (limits.maxConnections || 0) + '</span><span class="summary__label">sending accounts</span></div>' +
+          '<div class="summary__item"><span class="summary__value">' + (counts.members || 0) + ' / ' + (limits.maxMembers || 0) + '</span><span class="summary__label">team members</span></div>' +
+          '<div class="summary__item"><span class="summary__value">' + (counts.activeCampaigns || 0) + ' / ' + (limits.maxActiveCampaigns || 0) + '</span><span class="summary__label">active campaigns</span></div>' +
+          '</div>' +
+          '<p class="muted" style="margin-top:10px">AI ' + (limits.aiEnabled ? 'included' : 'not included') +
+          ' · Deliverability ' + (limits.deliverabilityEnabled ? 'included' : 'not included') +
+          ' · Branding ' + (limits.customBranding ? 'included' : 'name only') + '</p>';
+      })
+      .catch(function (e) { el.textContent = e.message; });
+  }
+
+  function workspaceLifecycleCard() {
+    var workspace = authState.workspace;
+    if (!workspace) return '';
+    return '<div class="card" id="workspaceLifecycleCard">' +
+      '<h3 class="card__title">Data, audit &amp; archived workspaces</h3>' +
+      '<p class="muted">Download a JSON copy of this workspace’s lists, campaigns, calls, documents and history. Credentials, OAuth tokens and invite links are never included.</p>' +
+      '<div class="conn__actions"><button class="btn btn--outline btn--sm" id="wsExport">Export workspace data</button></div>' +
+      '<p class="field__label" style="margin-top:18px">Recent workspace activity</p>' +
+      '<div id="wsAudit" class="muted">Loading…</div>' +
+      '<p class="field__label" style="margin-top:18px">Archived workspaces</p>' +
+      '<div id="wsArchived" class="muted">Loading…</div>' +
+      '</div>';
+  }
+
+  function loadWorkspaceLifecycle() {
+    var workspace = authState.workspace;
+    if (!workspace || !isAdmin()) return;
+
+    var auditEl = document.getElementById('wsAudit');
+    if (auditEl) {
+      api('/api/workspaces/' + encodeURIComponent(workspace.id) + '/audit')
+        .then(function (d) {
+          var rows = (d.audit || []).slice(0, 12);
+          auditEl.innerHTML = rows.length
+            ? '<div class="audit-list">' + rows.map(function (row) {
+                return '<div class="audit-row"><span class="audit-row__action">' + esc(String(row.action || '').replace(/_/g, ' ')) + '</span>' +
+                  '<span class="audit-row__detail">' + esc(row.detail || '') + '</span>' +
+                  '<span class="audit-row__when">' + esc(prettyDate(row.at)) + '</span></div>';
+              }).join('') + '</div>'
+            : '<span class="muted">No workspace activity yet.</span>';
+        })
+        .catch(function (e) { auditEl.textContent = e.message; });
+    }
+
+    var archivedEl = document.getElementById('wsArchived');
+    if (archivedEl) {
+      api('/api/workspaces?includeArchived=1')
+        .then(function (d) {
+          var archived = (d.workspaces || []).filter(function (w) { return w.status === 'archived'; });
+          archivedEl.innerHTML = archived.length
+            ? archived.map(function (w) {
+                var owner = w.role === 'owner';
+                return '<div class="audit-row"><span class="audit-row__action">' + esc(w.name) + '</span>' +
+                  '<span class="audit-row__detail">archived — data retained until purged</span>' +
+                  '<span class="audit-row__when">' +
+                    (owner ? '<button class="btn btn--ghost btn--sm" data-ws-restore="' + esc(w.id) + '">Restore</button>' +
+                      '<button class="btn btn--danger btn--sm" data-ws-delete="' + esc(w.id) + '" data-ws-name="' + esc(w.name) + '">Delete</button>' : 'owner only') +
+                  '</span></div>';
+              }).join('')
+            : '<span class="muted">No archived workspaces.</span>';
+        })
+        .catch(function (e) { archivedEl.textContent = e.message; });
+    }
+
+    var exportBtn = document.getElementById('wsExport');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', function () {
+        withBusy(exportBtn, api('/api/workspaces/' + encodeURIComponent(workspace.id) + '/export'))
+          .then(function (data) {
+            var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            var url = URL.createObjectURL(blob);
+            var link = document.createElement('a');
+            link.href = url;
+            link.download = (workspace.slug || 'workspace') + '-export-' + new Date().toISOString().slice(0, 10) + '.json';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+            toast('Workspace export downloaded', 'success');
+          })
+          .catch(function (e) { toast(e.message, 'error'); });
+      });
+    }
+
+
+    var card = document.getElementById('workspaceLifecycleCard');
+    if (card) {
+      card.addEventListener('click', function (e) {
+        var restore = e.target.closest('[data-ws-restore]');
+        if (restore) {
+          withBusy(restore, api('/api/workspaces/' + encodeURIComponent(restore.dataset.wsRestore) + '/restore', { method: 'POST' }))
+            .then(function () {
+              toast('Workspace restored', 'success');
+              window.location.reload();
+            })
+            .catch(function (err) { toast(err.message, 'error'); });
+          return;
+        }
+        var del = e.target.closest('[data-ws-delete]');
+        if (del) openWorkspaceDelete(del.dataset.wsDelete, del.dataset.wsName);
+      });
+    }
+  }
+
+  function openWorkspaceDelete(id, name) {
+    pendingWorkspaceDelete = { id: id, name: name };
+    var form = document.getElementById('workspaceDeleteForm');
+    if (form) form.reset();
+    var label = document.getElementById('workspaceDeleteNameLabel');
+    if (label) label.textContent = name;
+    var input = document.getElementById('workspaceDeleteName');
+    if (input) input.placeholder = name;
+    openModal('workspaceDelete');
+  }
+
+  function wireWorkspaceDelete() {
+    var save = document.getElementById('workspaceDeleteConfirm');
+    if (!save) return;
+    save.addEventListener('click', function () {
+      if (!pendingWorkspaceDelete) return;
+      var typed = String(document.getElementById('workspaceDeleteName').value || '').trim();
+      if (typed !== pendingWorkspaceDelete.name) {
+        toast('Type the workspace name exactly to confirm', 'error');
+        return;
+      }
+      withBusy(save, api('/api/workspaces/' + encodeURIComponent(pendingWorkspaceDelete.id), {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmName: typed })
+      }))
+        .then(function () {
+          pendingWorkspaceDelete = null;
+          toast('Workspace permanently deleted', 'success');
+          window.location.reload();
+        })
+        .catch(function (e) { toast(e.message, 'error'); });
+    });
+  }
+
+  function wireWorkspaceSettings() {
+
+    var save = document.getElementById('wsBrandSave');
+    if (save) {
+      save.addEventListener('click', function () {
+        var workspace = authState.workspace;
+        if (!workspace) return;
+        var body = {
+          name: document.getElementById('wsBrandName').value.trim(),
+          branding: {
+            logoUrl: document.getElementById('wsBrandLogo').value.trim(),
+            accentColor: document.getElementById('wsBrandAccent').value.trim(),
+            fromName: document.getElementById('wsBrandFromName').value.trim()
+          }
+        };
+        withBusy(save, api('/api/workspaces/' + encodeURIComponent(workspace.id), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        }))
+          .then(function (d) {
+            authState.workspace = d.workspace;
+            authState.workspaces = (authState.workspaces || []).map(function (w) {
+              return w.id === d.workspace.id ? d.workspace : w;
+            });
+            renderWorkspaceChrome();
+            toast('Workspace updated', 'success');
+          })
+          .catch(function (e) { toast(e.message, 'error'); });
+      });
+    }
+
+    var planSave = document.getElementById('wsPlanSave');
+    if (planSave) {
+      planSave.addEventListener('click', function () {
+        var workspace = authState.workspace;
+        if (!workspace) return;
+        withBusy(planSave, api('/api/workspaces/' + encodeURIComponent(workspace.id) + '/plan', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tier: document.getElementById('wsPlanTier').value })
+        }))
+          .then(function (d) {
+            authState.workspace = d.workspace;
+            authState.workspaces = (authState.workspaces || []).map(function (w) {
+              return w.id === d.workspace.id ? d.workspace : w;
+            });
+            renderWorkspaceChrome();
+            loadInfo();
+            toast('Plan updated', 'success');
+          })
+          .catch(function (e) { toast(e.message, 'error'); });
+      });
+    }
+
+    var archive = document.getElementById('wsArchive');
+    if (archive) {
+      archive.addEventListener('click', function () {
+        var workspace = authState.workspace;
+        if (!workspace) return;
+        confirmDialog(
+          'Archive this workspace?',
+          'Its data stays stored, but nobody can enter it until it is restored. This is intended for clients you have finished working with.',
+          'Archive'
+        ).then(function (ok) {
+          if (!ok) return;
+          withBusy(archive, api('/api/workspaces/' + encodeURIComponent(workspace.id) + '/archive', { method: 'POST' }))
+            .then(function () {
+              toast('Workspace archived', 'success');
+              window.location.reload();
+            })
+            .catch(function (e) { toast(e.message, 'error'); });
+        });
+      });
+    }
+  }
+
   function securityCard(info) {
     var ok = !!info.encryptionAtRest;
     var msg = ok
@@ -3820,6 +4106,9 @@
   var listStatuses = {};
   var listVerifyStatuses = {};
   var listVerifyConfig = { costPer1000: 2.5, maxPerRun: 10000 };
+  var listUploadConfig = { maxUploadMb: 100, maxRows: 100000, chunkMb: 4 };
+  var listSelectedFile = null;
+  var listUploading = false;
   var currentLists = [];
 
   function loadLists(options) {
@@ -3827,6 +4116,8 @@
     return api('/api/lists')
       .then(function (d) {
         if (d.verificationConfig) listVerifyConfig = d.verificationConfig;
+        if (d.uploadConfig) listUploadConfig = d.uploadConfig;
+        updateListUploadHint();
         renderLists(d.lists || []);
       })
       .catch(function (e) { toast(e.message, 'error'); });
@@ -4203,24 +4494,254 @@
       if (nameEl) nameEl.textContent = f.name;
     });
   }
-  wireDropzone('listDrop', 'listFile', 'listFileName', '#newListForm [name="content"]');
+
+  function formatBytes(bytes) {
+    var n = Number(bytes) || 0;
+    if (n >= 1024 * 1024 * 1024) return (n / (1024 * 1024 * 1024)).toFixed(1).replace('.0', '') + ' GB';
+    if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1).replace('.0', '') + ' MB';
+    if (n >= 1024) return Math.round(n / 1024) + ' KB';
+    return n + ' B';
+  }
+
+  function listUploadLimitBytes() {
+    return Math.max(1, Number(listUploadConfig.maxUploadMb) || 100) * 1024 * 1024;
+  }
+
+  function setListUploadProgress(text) {
+    var hint = $('#listUploadHint');
+    if (hint) hint.textContent = text;
+  }
+
+  function updateListUploadHint() {
+    var hint = $('#listUploadHint');
+    if (!hint || listUploading) return;
+    var maxMb = Math.max(1, Number(listUploadConfig.maxUploadMb) || 100);
+    var maxRows = Math.max(1, Number(listUploadConfig.maxRows) || 100000);
+    var chunkMb = Math.max(1, Number(listUploadConfig.chunkMb) || 4);
+    if (listSelectedFile) {
+      if (listSelectedFile.size > listUploadLimitBytes()) {
+        hint.textContent = 'This file is ' + formatBytes(listSelectedFile.size) +
+          '. The upload limit is ' + maxMb + ' MB.';
+      } else {
+        hint.textContent = listSelectedFile.name + ' · ' + formatBytes(listSelectedFile.size) +
+          '. Uploads in ' + chunkMb + ' MB chunks.';
+      }
+      return;
+    }
+    hint.textContent = 'Files up to ' + maxMb + ' MB and ' + maxRows.toLocaleString() +
+      ' rows. Large files upload automatically in ' + chunkMb + ' MB chunks.';
+  }
+
+  function setListSelectedFile(file) {
+    listSelectedFile = file || null;
+    var nameEl = $('#listFileName');
+    var input = $('#listFile');
+    var textarea = $('#newListForm [name="content"]');
+    if (nameEl) {
+      nameEl.textContent = listSelectedFile
+        ? listSelectedFile.name + ' · ' + formatBytes(listSelectedFile.size)
+        : '';
+    }
+    if (listSelectedFile && textarea) textarea.value = '';
+    if (!listSelectedFile && input) input.value = '';
+    updateListUploadHint();
+  }
+
+  function wireListDropzone() {
+    var drop = $('#listDrop');
+    var input = $('#listFile');
+    var textarea = $('#newListForm [name="content"]');
+    if (!drop || !input) return;
+    input.addEventListener('change', function () {
+      setListSelectedFile(input.files && input.files[0]);
+    });
+    if (textarea) {
+      textarea.addEventListener('input', function () {
+        if (textarea.value && listSelectedFile) setListSelectedFile(null);
+      });
+    }
+    drop.addEventListener('click', function () { input.click(); });
+    drop.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+    });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('is-drag'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('is-drag'); });
+    });
+    drop.addEventListener('drop', function (e) {
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!f) return;
+      input.value = '';
+      setListSelectedFile(f);
+    });
+  }
+
+
+  function readBlobArrayBuffer(blob) {
+    if (blob.arrayBuffer) return blob.arrayBuffer();
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = function () { reject(reader.error || new Error('Could not read the file.')); };
+      reader.readAsArrayBuffer(blob);
+    });
+  }
+
+  /**
+   * Send a File/Blob as small text chunks. The streaming decoder keeps a multi-byte UTF-8
+   * character intact when it straddles two byte slices.
+   */
+  function uploadListBlob(blob, fileName, name, criteria) {
+    var maxBytes = listUploadLimitBytes();
+    if (!blob || !blob.size) return Promise.reject(new Error('List data is required'));
+    if (blob.size > maxBytes) {
+      return Promise.reject(new Error(
+        'This list is ' + formatBytes(blob.size) + '. The upload limit is ' +
+        (Number(listUploadConfig.maxUploadMb) || 100) + ' MB.'
+      ));
+    }
+    if (typeof TextDecoder === 'undefined') {
+      return Promise.reject(new Error('This browser cannot read the file in chunks. Try a current browser.'));
+    }
+
+    var chunkBytes = Math.max(1, Number(listUploadConfig.chunkMb) || 4) * 1024 * 1024;
+    var totalChunks = Math.max(1, Math.ceil(blob.size / chunkBytes));
+    var uploadId = null;
+    var completed = false;
+    // Preserve a leading BOM so the assembled byte count matches the File.size we declared.
+    var decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+    listUploading = true;
+
+    setListUploadProgress('Starting upload…');
+    return api('/api/list-uploads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: name || undefined,
+        criteria: criteria || undefined,
+        fileName: fileName || undefined,
+        totalBytes: blob.size,
+        totalChunks: totalChunks
+      })
+    }).then(function (start) {
+      uploadId = start.uploadId;
+      var index = 0;
+
+      function sendChunk(chunkIndex, text, attempt) {
+        return api('/api/list-uploads/' + encodeURIComponent(uploadId) + '/chunks/' + chunkIndex, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: text })
+        }).catch(function (err) {
+          // Chunk PUTs are idempotent; retry a transient failure before abandoning the upload.
+          if (attempt >= 2) throw err;
+          return new Promise(function (resolve) {
+            setTimeout(resolve, 750 * (attempt + 1));
+          }).then(function () {
+            return sendChunk(chunkIndex, text, attempt + 1);
+          });
+        });
+      }
+
+      function sendNext() {
+        if (index >= totalChunks) {
+          setListUploadProgress('Finishing list…');
+          return api('/api/list-uploads/' + encodeURIComponent(uploadId) + '/complete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}'
+          }).then(function (result) {
+            completed = true;
+            return result;
+          });
+        }
+
+        var startByte = index * chunkBytes;
+        var endByte = Math.min(startByte + chunkBytes, blob.size);
+        var isLast = index === totalChunks - 1;
+        setListUploadProgress('Uploading chunk ' + (index + 1) + ' of ' + totalChunks + '…');
+
+        return readBlobArrayBuffer(blob.slice(startByte, endByte)).then(function (buffer) {
+          // Decode as a stream unless this is the final chunk, which also flushes the decoder.
+          var text = decoder.decode(new Uint8Array(buffer), { stream: !isLast });
+          return sendChunk(index, text, 0);
+        }).then(function () {
+          index += 1;
+          return sendNext();
+        });
+      }
+
+      return sendNext();
+    }).catch(function (err) {
+      if (uploadId && !completed) {
+        api('/api/list-uploads/' + encodeURIComponent(uploadId), { method: 'DELETE' })
+          .catch(function () {});
+      }
+      throw err;
+    }).finally(function () {
+      listUploading = false;
+      updateListUploadHint();
+    });
+  }
+
+  function handleListCreated(r) {
+    closeModal('newList');
+    setListSelectedFile(null);
+    var rows = r && r.list && r.list.rowCount;
+    toast(typeof rows === 'number' ? rows.toLocaleString() + ' contacts added' : 'List created', 'success');
+    loadLists();
+  }
+
+  wireListDropzone();
   wireDropzone('knowledgeDrop', 'knowledgeFile', 'knowledgeFileName', '#newKnowledgeForm [name="content"]');
 
-  $('#newListBtn').addEventListener('click', function () { $('#newListForm').reset(); openModal('newList'); });
+  $('#newListBtn').addEventListener('click', function () {
+    $('#newListForm').reset();
+    setListSelectedFile(null);
+    openModal('newList');
+  });
   $('#newKnowledgeBtn').addEventListener('click', function () { $('#newKnowledgeForm').reset(); openModal('newKnowledge'); });
 
   $('#newListSave').addEventListener('click', function () {
+    var btn = this;
     var fd = new FormData($('#newListForm'));
-    var body = { name: fd.get('name') || undefined, criteria: fd.get('criteria') || undefined, content: fd.get('content') };
-    if (!body.content) { toast('List data is required', 'error'); return; }
-    api('/api/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function (r) {
-        closeModal('newList');
-        var rows = r && r.list && r.list.rowCount;
-        toast(typeof rows === 'number' ? rows.toLocaleString() + ' contacts added' : 'List created', 'success');
-        loadLists();
-      })
-      .catch(function (e) { toast(e.message, 'error'); });
+    var name = String(fd.get('name') || '').trim();
+    var criteria = String(fd.get('criteria') || '');
+    var content = String(fd.get('content') || '');
+    var file = listSelectedFile;
+    var pastedBlob = (!file && content) ? new Blob([content], { type: 'text/plain' }) : null;
+
+    if (!file && !content.trim()) {
+      toast('List data is required', 'error');
+      return;
+    }
+
+    var request;
+    if (file) {
+      request = uploadListBlob(file, file.name, name, criteria);
+    } else if (pastedBlob && pastedBlob.size > 8 * 1024 * 1024) {
+      // A large pasted list gets the same chunked path instead of one giant JSON body.
+      request = uploadListBlob(pastedBlob, '', name, criteria);
+    } else {
+      request = api('/api/lists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name || undefined,
+          criteria: criteria || undefined,
+          content: content
+        })
+      });
+    }
+
+    withBusy(btn, request)
+      .then(handleListCreated)
+      .catch(function (e) {
+        updateListUploadHint();
+        toast(e.message, 'error');
+      });
   });
 
   $('#newKnowledgeSave').addEventListener('click', function () {
@@ -4486,6 +5007,7 @@
 
   /* ---- Auth & Team ---- */
   var authState = { enabled: false, authenticated: false, user: null };
+  var pendingWorkspaceDelete = null;
   var authMode = 'login';
   var inviteToken = null;
   var resetToken = null;
@@ -4493,7 +5015,17 @@
   var resetUserPasswordId = null;
 
   function isAdmin() {
-    return !!(authState.user && (authState.user.role === 'owner' || authState.user.role === 'admin'));
+    var role = currentRole();
+    return role === 'owner' || role === 'admin';
+  }
+
+  function currentRole() {
+    if (!authState.enabled) return 'owner';
+    return authState.role || (authState.user && authState.user.role) || 'member';
+  }
+
+  function isOwner() {
+    return currentRole() === 'owner';
   }
 
   function initials(name) {
@@ -4527,7 +5059,9 @@
           return;
         }
         if (d.needsSetup) return showAuthGate('setup');
-        if (inviteToken) return showAuthGate('invite');
+        if (inviteToken) {
+          return loadInviteBranding(inviteToken).then(function () { showAuthGate('invite'); });
+        }
         if (d.enabled && !d.authenticated) return showAuthGate('login');
         startPanel();
       })
@@ -4542,14 +5076,186 @@
     var wrap = document.getElementById('accountWrap');
     wrap.hidden = !authState.user;
     if (authState.user) {
-      document.getElementById('accountName').textContent = (authState.user.name || authState.user.email) + ' · ' + authState.user.role;
+      document.getElementById('accountName').textContent = (authState.user.name || authState.user.email) + ' · ' + currentRole();
       document.getElementById('accountBtn').textContent = initials(authState.user.name || authState.user.email);
     }
+    renderWorkspaceChrome();
+    document.body.dataset.role = currentRole();
     var privileged = isAdmin() || !authState.enabled;
     $$('.rail__link[data-role="admin"]').forEach(function (b) { b.hidden = !privileged; });
+    $$('[data-admin]').forEach(function (b) { b.hidden = !privileged; });
+    var connectionSub = document.querySelector('#view-connections .page-head__sub');
+    if (connectionSub && !privileged && authState.enabled) {
+      connectionSub.textContent = 'A workspace admin links sending accounts. Ask them to connect one for this client.';
+    }
+    var deliverabilityLink = document.querySelector('.rail__link[data-view="deliverability"]');
+    if (deliverabilityLink && authState.workspace && authState.workspace.plan
+        && authState.workspace.plan.limits && !authState.workspace.plan.limits.deliverabilityEnabled) {
+      deliverabilityLink.hidden = true;
+    }
     loadCatalog();
     load();
     showView('campaigns');
+    if (authState.enabled && authState.authenticated && !authState.workspace) openWorkspaceCreate();
+  }
+
+  function workspaceInitials(name) {
+    var parts = String(name || 'W').trim().split(/\s+/);
+    return ((parts[0] || 'W')[0] || 'W').toUpperCase();
+  }
+
+  function applyWorkspaceBranding(workspace) {
+    var branding = (workspace && workspace.branding) || {};
+    var logo = branding.logoUrl || '/static/logo.png';
+    var image = document.querySelector('.brand__logo');
+    if (image) {
+      image.src = logo;
+      image.alt = workspace ? workspace.name : 'Vibesuite';
+    }
+    document.title = workspace ? workspace.name + ' — Control Panel' : 'Vibesuite — Control Panel';
+    var accent = String(branding.accentColor || '');
+    if (/^#[0-9a-f]{6}$/i.test(accent)) {
+      document.documentElement.style.setProperty('--royal', accent);
+    } else {
+      document.documentElement.style.removeProperty('--royal');
+    }
+  }
+
+  function loadInviteBranding(token) {
+    return api('/api/auth/invite-info?token=' + encodeURIComponent(token))
+      .then(function (d) {
+        if (d.workspace) applyWorkspaceBranding({ name: d.workspace.name, branding: d.workspace.branding });
+      })
+      .catch(function () { /* branding is optional */ });
+  }
+
+  function renderWorkspaceChrome() {
+    var wrap = document.getElementById('workspaceWrap');
+    if (!wrap) return;
+    var workspace = authState.workspace;
+    var enabled = !!(authState.enabled && authState.user && workspace);
+    wrap.hidden = !enabled;
+    if (!enabled) {
+      applyWorkspaceBranding(null);
+      return;
+    }
+
+    document.getElementById('workspaceName').textContent = workspace.name;
+    var mark = document.getElementById('workspaceMark');
+    if (workspace.branding && workspace.branding.logoUrl) {
+      mark.innerHTML = '<img src="' + esc(workspace.branding.logoUrl) + '" alt="" />';
+    } else {
+      mark.textContent = workspaceInitials(workspace.name);
+    }
+    applyWorkspaceBranding(workspace);
+
+    var menu = document.getElementById('workspaceMenu');
+    var list = (authState.workspaces || []).slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
+    menu.innerHTML =
+      '<div class="menu__head">Your workspaces</div>' +
+      list.map(function (w) {
+        var active = workspace.id === w.id;
+        return '<button class="menu__item" role="menuitem" data-workspace-id="' + esc(w.id) + '">' +
+          '<span class="workspace-btn__mark" style="width:22px;height:22px;font-size:0.68rem">' +
+          (w.branding && w.branding.logoUrl
+            ? '<img src="' + esc(w.branding.logoUrl) + '" alt="" />'
+            : esc(workspaceInitials(w.name))) +
+          '</span><span>' + esc(w.name) + '</span>' +
+          '<span class="workspace-role">' + esc(w.role) + '</span>' +
+          (active ? '<span class="chip chip--success">current</span>' : '') +
+          '</button>';
+      }).join('') +
+      '<button class="menu__item" role="menuitem" data-workspace-create>+ New workspace</button>' +
+      (isAdmin() ? '<button class="menu__item" role="menuitem" data-workspace-settings>Workspace settings</button>' : '');
+  }
+
+  function openWorkspaceCreate() {
+    var form = document.getElementById('workspaceCreateForm');
+    if (form) form.reset();
+    document.getElementById('workspaceCreateSave').disabled = false;
+    $$('#workspaceCreate [data-close="workspaceCreate"]').forEach(function (button) {
+      button.hidden = !authState.workspace;
+    });
+    loadWorkspaceArchivedGate();
+    openModal('workspaceCreate');
+  }
+
+  function loadWorkspaceArchivedGate() {
+    var gate = document.getElementById('workspaceArchivedGate');
+    if (!gate) return;
+    if (authState.workspace) {
+      gate.hidden = true;
+      return;
+    }
+    gate.hidden = false;
+    var list = document.getElementById('workspaceArchivedList');
+    list.innerHTML = '<span class="muted">Loading…</span>';
+    api('/api/workspaces?includeArchived=1')
+      .then(function (d) {
+        var archived = (d.workspaces || []).filter(function (w) { return w.status === 'archived'; });
+        list.innerHTML = archived.length
+          ? archived.map(function (w) {
+              return '<div class="audit-row"><span class="audit-row__action">' + esc(w.name) + '</span>' +
+                '<span class="audit-row__detail">archived — restore it to enter again</span>' +
+                '<span class="audit-row__when">' +
+                  (w.role === 'owner'
+                    ? '<button class="btn btn--ghost btn--sm" data-ws-restore="' + esc(w.id) + '">Restore</button>' +
+                      '<button class="btn btn--danger btn--sm" data-ws-delete="' + esc(w.id) + '" data-ws-name="' + esc(w.name) + '">Delete</button>'
+                    : 'owner only') +
+                '</span></div>';
+            }).join('')
+          : '<span class="muted">No archived workspaces.</span>';
+      })
+      .catch(function (e) { list.innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
+
+    if (!gate.dataset.wired) {
+      gate.dataset.wired = '1';
+      gate.addEventListener('click', function (e) {
+        var restore = e.target.closest('[data-ws-restore]');
+        if (restore) {
+          withBusy(restore, api('/api/workspaces/' + encodeURIComponent(restore.dataset.wsRestore) + '/restore', { method: 'POST' }))
+            .then(function () { window.location.reload(); })
+            .catch(function (err) { toast(err.message, 'error'); });
+          return;
+        }
+        var del = e.target.closest('[data-ws-delete]');
+        if (del) openWorkspaceDelete(del.dataset.wsDelete, del.dataset.wsName);
+      });
+    }
+  }
+
+  function createWorkspaceFromForm() {
+    var form = document.getElementById('workspaceCreateForm');
+    var fd = new FormData(form);
+    var name = String(fd.get('name') || '').trim();
+    if (!name) { toast('Give the workspace a name', 'error'); return; }
+    var body = {
+      name: name,
+      branding: {
+        logoUrl: String(fd.get('logoUrl') || '').trim() || undefined,
+        accentColor: String(fd.get('accentColor') || '').trim() || undefined
+      }
+    };
+    withBusy(document.getElementById('workspaceCreateSave'), api('/api/workspaces', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }))
+      .then(function () {
+        toast('Workspace created — switching to it', 'success');
+        window.location.reload();
+      })
+      .catch(function (e) { toast(e.message, 'error'); });
+  }
+
+  function switchWorkspace(id) {
+    if (!id || (authState.workspace && authState.workspace.id === id)) {
+      closeAllMenus();
+      return;
+    }
+    api('/api/workspaces/' + encodeURIComponent(id) + '/switch', { method: 'POST' })
+      .then(function () { window.location.reload(); })
+      .catch(function (e) { toast(e.message, 'error'); });
   }
 
   function showAuthGate(mode) {
@@ -4702,7 +5408,15 @@
 
     withBusy(document.getElementById('authSubmit'), api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }))
       .then(function (r) {
-        authState = { enabled: true, authenticated: true, user: r.user, needsSetup: false };
+        authState = {
+          enabled: true,
+          authenticated: true,
+          user: r.user,
+          role: r.role,
+          workspace: r.workspace || null,
+          workspaces: r.workspaces || [],
+          needsSetup: false
+        };
         if (inviteToken) {
           history.replaceState(null, '', '/');
           inviteToken = null;
@@ -4861,10 +5575,9 @@
     el.innerHTML = '';
     users.forEach(function (u) {
       var me = authState.user && authState.user.id === u.id;
-      // Auth off means there is no signed-in user; the API treats that as owner, so the UI can too.
-      var myRole = authState.user ? authState.user.role : 'owner';
-      var manageable = !me && (myRole === 'owner' || (myRole === 'admin' && u.role === 'member'));
-      var roleOptions = myRole === 'owner' ? ['member', 'admin', 'owner'] : ['member'];
+      var myRole = currentRole();
+      var manageable = !me && (myRole === 'owner' || (myRole === 'admin' && (u.role === 'member' || u.role === 'viewer')));
+      var roleOptions = myRole === 'owner' ? ['viewer', 'member', 'admin', 'owner'] : ['viewer', 'member'];
       var box = document.createElement('div');
       box.className = 'conn';
       box.innerHTML =
@@ -5005,7 +5718,7 @@
   function openInviteMember() {
     var form = document.getElementById('inviteMemberForm');
     form.reset();
-    var owner = !authState.user || authState.user.role === 'owner';
+    var owner = isOwner();
     var role = form.querySelector('[name="role"]');
     Array.prototype.forEach.call(role.options, function (option) {
       if (option.value === 'admin' || option.value === 'owner') {
@@ -5027,6 +5740,15 @@
 
     withBusy(document.getElementById('inviteMemberSave'), api('/api/team/invites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }))
       .then(function (r) {
+        if (r.addedExisting) {
+          var added = document.getElementById('inviteMemberResult');
+          added.hidden = false;
+          added.className = 'invite-result invite-result--success';
+          added.innerHTML = '<div><strong>' + esc(r.invite.email) + '</strong> was already a panel user and has been added to this workspace as ' + esc(r.invite.role) + '.</div>';
+          toast('Added to workspace', 'success');
+          loadTeam();
+          return;
+        }
         var ok = r.webhook && r.webhook.ok;
         var note = ok ? 'Webhook sent.' : 'Webhook: ' + ((r.webhook && r.webhook.detail) || 'not configured');
         var box = document.getElementById('inviteMemberResult');
@@ -5126,6 +5848,31 @@
   document.getElementById('sysEmailReset').addEventListener('click', resetSystemEmailTemplate);
   document.getElementById('sysEmailPreview').addEventListener('click', previewSystemEmail);
   document.getElementById('sysEmailTest').addEventListener('click', function () { testSystemEmail(this); });
+
+  document.getElementById('workspaceBtn').addEventListener('click', function (e) {
+    e.stopPropagation();
+    toggleMenu(this);
+  });
+
+  document.getElementById('workspaceMenu').addEventListener('click', function (e) {
+    var target = e.target.closest('[data-workspace-id],[data-workspace-create],[data-workspace-settings]');
+    if (!target) return;
+    if (target.dataset.workspaceId) {
+      switchWorkspace(target.dataset.workspaceId);
+      return;
+    }
+    closeAllMenus();
+    if (target.hasAttribute('data-workspace-create')) {
+      openWorkspaceCreate();
+    } else if (target.hasAttribute('data-workspace-settings')) {
+      showView('settings');
+      var card = document.getElementById('workspaceSettingsCard');
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+
+  document.getElementById('workspaceCreateSave').addEventListener('click', createWorkspaceFromForm);
+  wireWorkspaceDelete();
 
   document.getElementById('accountBtn').addEventListener('click', function (e) {
     e.stopPropagation();
@@ -5612,6 +6359,7 @@
 
   var crmTabState = newCrmState(null, CRM_TAB_LIMIT);
   var crmFullState = newCrmState(null, CRM_FULL_LIMIT);
+  var crmExportDraft = null;
 
   /** Excel-style label: 1=A, 26=Z, 27=AA, 28=AB, … */
   function variantLabel(n) {
@@ -5784,6 +6532,9 @@
       items += menuBtn('campZoomHost', c.zoomUserId ? 'Change Zoom host' : 'Add Zoom host', 'video', c.id);
       items += menuBtn('campDeadline', c.sendByAt ? 'Change stop time' : 'Add stop time', 'calendar', c.id);
     }
+    if (c.status === 'draft' || c.status === 'scheduled' || c.status === 'paused') {
+      items += menuBtn('campRounds', c.eventBatchSize ? 'Edit bulk rounds' : 'Set up bulk rounds', 'calendar', c.id);
+    }
     if (c.status === 'active' || c.status === 'paused') {
       items += menuBtn('campEnd', 'End sending', 'x', c.id, true);
     }
@@ -5816,6 +6567,41 @@
     return null;
   }
 
+  function workspaceOnboardingCard() {
+    var hasAccount = campConnections.some(function (c) { return c.status === 'active'; });
+    var hasList = campLists.some(function (l) { return l.hasResult; });
+    var hasCall = campSessions.length > 0;
+    var steps = [
+      { done: hasAccount, title: 'Connect a sending account', text: 'Each mailbox sends from its own Google calendar so replies and RSVPs land correctly.', view: 'connections', cta: 'Google accounts' },
+      { done: hasList, title: 'Upload and sort a contact list', text: 'Invite a list in segments and use verification before anything is sent.', view: 'lists', cta: 'Contact lists' },
+      { done: hasCall, title: 'Add a call or webinar (optional)', text: 'Link the Zoom or WebinarGeek session so attendance and no-shows are tracked.', view: 'attendance', cta: 'Calls' }
+    ];
+    if (isAdmin()) {
+      steps.push({ done: false, title: 'Invite the client as a viewer', text: 'Viewers can see the workspace and its reporting, but cannot change or send anything.', view: 'team', cta: 'People' });
+    }
+    return '<div class="card onboarding">' +
+      '<div><h3 class="card__title">Set up ' + esc((authState.workspace && authState.workspace.name) || 'this workspace') + '</h3>' +
+      '<p class="muted">You are in a private client workspace. Everything below belongs only to this workspace — no other client can see it.</p></div>' +
+      steps.map(function (step, i) {
+        return '<div class="onboarding__step' + (step.done ? ' is-done' : '') + '">' +
+          '<span class="onboarding__mark">' + (step.done ? '✓' : (i + 1)) + '</span>' +
+          '<div class="onboarding__body"><div class="onboarding__title">' + esc(step.title) + '</div>' +
+          '<div class="onboarding__text">' + esc(step.text) + '</div>' +
+          '<div class="onboarding__actions"><button class="btn btn--outline btn--sm" data-onboarding-view="' + esc(step.view) + '">' + esc(step.cta) + '</button></div></div>' +
+          '</div>';
+      }).join('') +
+      '<div class="conn__actions"><button class="btn btn--primary" id="onboardingNewCampaign">Create your first campaign</button></div>' +
+      '</div>';
+  }
+
+  function wireWorkspaceOnboarding() {
+    var newCampaign = document.getElementById('onboardingNewCampaign');
+    if (newCampaign) newCampaign.onclick = openCampaignWizard;
+    $$('[data-onboarding-view]').forEach(function (button) {
+      button.onclick = function () { showView(button.dataset.onboardingView); };
+    });
+  }
+
   function renderCampaigns(camps) {
     var el = document.getElementById('campaignsList');
     el.innerHTML = '';
@@ -5831,7 +6617,8 @@
     }
 
     if (!camps.length) {
-      el.innerHTML = '<div class="empty"><div class="empty__icon">' + icon('calendar') + '</div><h2 class="empty__title">No campaigns yet</h2><p class="empty__text">Create one to share a contact list across several Google accounts at a safe pace.</p></div>';
+      el.innerHTML = workspaceOnboardingCard();
+      wireWorkspaceOnboarding();
       return;
     }
 
@@ -6253,7 +7040,54 @@
    * responses — typing in a date field can fire several requests.
    */
   var campPlanSeq = 0;
+
+  function campActiveVariantCount() {
+    return document.getElementById('campVariantsOn').checked ? 1 + campCopyVariants.length : 1;
+  }
+
+  function campBatchSettings() {
+    if (!document.getElementById('campBatch').checked) return null;
+    var mode = document.getElementById('campBatchMode').value === 'per_account' ? 'per_account' : 'per_variant';
+    var size = Math.max(1, Math.min(1000, Math.floor(Number(document.getElementById('campBatchSize').value) || 300)));
+    var hours = Math.max(0, Number(document.getElementById('campBatchDelay').value) || 0);
+    var variants = campActiveVariantCount();
+    return {
+      mode: mode,
+      size: size,
+      hours: hours,
+      variants: variants,
+      perAccount: mode === 'per_variant' ? size * variants : size,
+      accounts: 0
+    };
+  }
+
+  function refreshCampBatchUi() {
+    var on = document.getElementById('campBatch').checked;
+    var fields = document.getElementById('campBatchFields');
+    if (fields) fields.hidden = !on;
+    var modeEl = document.getElementById('campBatchMode');
+    var mode = modeEl ? modeEl.value : 'per_variant';
+    var label = document.getElementById('campBatchSizeLabel');
+    if (label) label.textContent = mode === 'per_variant' ? 'Recipients per variant event' : 'Recipients per account per round';
+    var hint = document.getElementById('campBatchHint');
+    if (!hint) return;
+    if (!on) {
+      hint.textContent = 'Leave this off for one blast per account, sized by Max per day.';
+      return;
+    }
+    var settings = campBatchSettings();
+    if (settings.mode === 'per_variant') {
+      hint.textContent = 'Each active variant creates its own event with up to ' + settings.size +
+        '. That is up to ' + settings.perAccount + ' per account per round with ' + settings.variants +
+        ' variant' + (settings.variants === 1 ? '' : 's') + '. Max per day still caps the round.';
+    } else {
+      hint.textContent = settings.size + ' total per account per round, split across ' + settings.variants +
+        ' variant' + (settings.variants === 1 ? '' : 's') + '. Max per day still caps the round.';
+    }
+  }
+
   function refreshCampPlan() {
+    refreshCampBatchUi();
     refreshCampDomainWarn();
     var el = document.getElementById('campPlan');
     if (!el) return;
@@ -6289,14 +7123,8 @@
     if (stopRaw) body.stopBy = new Date(stopRaw).getTime();
 
     var seq = ++campPlanSeq;
-    var batchInfo = null;
-    if (document.getElementById('campBatch').checked) {
-      batchInfo = {
-        size: Math.max(1, Number(document.getElementById('campBatchSize').value) || 300),
-        hours: Math.max(0, Number(document.getElementById('campBatchDelay').value) || 0),
-        accounts: connectionIds.length
-      };
-    }
+    var batchInfo = campBatchSettings();
+    if (batchInfo) batchInfo.accounts = connectionIds.length;
     api('/api/campaigns/plan-preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (p) {
         if (seq !== campPlanSeq || !el) return;
@@ -6331,13 +7159,32 @@
     html += unassignedNote;
 
     if (batchInfo) {
-      var perRound = Math.max(1, batchInfo.size * Math.max(1, batchInfo.accounts));
+      var perRound = Math.max(1, batchInfo.perAccount * Math.max(1, batchInfo.accounts));
       var rounds = Math.max(1, Math.ceil(p.total / perRound));
       var lastStart = new Date(p.finishDate + 'T12:00:00').getTime() + (rounds - 1) * batchInfo.hours * 3600000;
-      html += '<br><span class="muted">Batched: one round per account, up to <strong>' + batchInfo.size +
-        '</strong> recipients each (one event per active variant), waiting ' + batchInfo.hours + ' h between rounds. About <strong>' + rounds + '</strong> round' +
-        (rounds === 1 ? '' : 's') + '; the last one starts around ' + esc(prettyDate(lastStart)) +
+      var shape = batchInfo.mode === 'per_variant'
+        ? 'one event per variant with up to <strong>' + batchInfo.size + '</strong> recipients (up to <strong>' +
+          batchInfo.perAccount + '</strong> per account per round across ' + batchInfo.variants +
+          ' variant' + (batchInfo.variants === 1 ? '' : 's') + ')'
+        : '<strong>' + batchInfo.size + '</strong> total per account per round, split across ' + batchInfo.variants +
+          ' variant' + (batchInfo.variants === 1 ? '' : 's');
+      var waitText = batchInfo.hours > 0 ? 'waiting ' + batchInfo.hours + ' h between rounds' : 'with no wait between rounds';
+      html += '<br><span class="muted">Bulk rounds: ' + shape + ', ' + waitText + '. About <strong>' + rounds +
+        '</strong> round' + (rounds === 1 ? '' : 's') + '; the last one starts around ' + esc(prettyDate(lastStart)) +
         ' (subject to each account’s caps).</span>';
+
+      var shortCaps = (p.senderCaps || []).filter(function (cap) {
+        var allocated = p.allocation && p.allocation[cap.connectionId] ? p.allocation[cap.connectionId] : 0;
+        var limit = Number(cap.capToday || cap.dailyCap || 0);
+        return allocated > 0 && limit > 0 && limit < batchInfo.perAccount;
+      });
+      if (shortCaps.length) {
+        html += '<br><span style="color:var(--warning)">' + shortCaps.map(function (cap) {
+          return esc(connName(cap.connectionId)) + ' can send ' + Number(cap.capToday || cap.dailyCap || 0) + '/day';
+        }).join(', ') + '. A full round needs <strong>' + batchInfo.perAccount +
+          '</strong> per account, so those events will be smaller. Raise <strong>Max per day</strong>' +
+          (batchInfo.mode === 'per_variant' ? ' or use fewer variants' : '') + '.</span>';
+      }
     }
 
     if (p.byDeadline !== null && p.byDeadline !== undefined) {
@@ -6477,6 +7324,7 @@
     if (!id) return;
     campCopyVariants.push({ id: id, summary: '', description: '', registrationUrl: '' });
     renderCampVariants();
+    refreshCampPlan();
     var input = document.querySelector('#campVariantsList [data-variant-summary="' + id + '"]');
     if (input) input.focus();
   }
@@ -6518,10 +7366,12 @@
     document.getElementById('campStopBy').value = '';
     document.getElementById('campStartAtWrap').hidden = true;
     document.getElementById('campBatch').checked = false;
+    document.getElementById('campBatchMode').value = 'per_variant';
     document.getElementById('campBatchSize').value = '300';
     document.getElementById('campBatchDelay').value = '24';
     document.getElementById('campBatchFields').hidden = true;
     resetCampVariants();
+    refreshCampBatchUi();
 
     renderCampSenderRows();
     loadCampaignSegments();
@@ -6644,6 +7494,7 @@
       }
       body.eventBatchSize = Math.floor(batchSize);
       body.batchDelayMinutes = Math.round(batchHours * 60);
+      body.batchSizeMode = document.getElementById('campBatchMode').value === 'per_account' ? 'per_account' : 'per_variant';
     }
 
     if (document.getElementById('campVariantsOn').checked) {
@@ -6717,6 +7568,7 @@
 
   var scheduleCampaignId = null;
   var deadlineCampaignId = null;
+  var campRoundsCampaignId = null;
 
   function openCampSchedule(id) {
     scheduleCampaignId = id;
@@ -6770,6 +7622,93 @@
         closeModal('campDeadlineModal');
         toast(raw ? 'Stop time saved' : 'Stop time removed', 'success');
         deadlineCampaignId = null;
+        loadCampaigns();
+        if (currentCampaignId === id) openCampaignDetail(id);
+      })
+      .catch(function (e) { toast(e.message, 'error'); });
+  }
+
+  function refreshCampRoundsModal() {
+    var enabled = document.getElementById('campRoundsEnabled').checked;
+    var fields = document.getElementById('campRoundsFields');
+    if (fields) fields.hidden = !enabled;
+    var modeEl = document.getElementById('campRoundsMode');
+    var mode = modeEl ? modeEl.value : 'per_variant';
+    var label = document.getElementById('campRoundsSizeLabel');
+    if (label) label.textContent = mode === 'per_variant' ? 'Recipients per variant event' : 'Recipients per account per round';
+    var hint = document.getElementById('campRoundsHint');
+    if (!hint) return;
+    if (!enabled) {
+      hint.textContent = 'One blast per account, sized by its Max per day.';
+      return;
+    }
+    var camp = campaignData.filter(function (c) { return c.id === campRoundsCampaignId; })[0];
+    var variants = camp && camp.copyVariants && camp.copyVariants.length ? camp.copyVariants.length : 1;
+    var size = Math.max(1, Math.min(1000, Math.floor(Number(document.getElementById('campRoundsSize').value) || 300)));
+    var hours = Math.max(0, Number(document.getElementById('campRoundsDelay').value) || 0);
+    var perAccount = mode === 'per_variant' ? size * variants : size;
+    hint.textContent = mode === 'per_variant'
+      ? 'Each account creates one event per variant with up to ' + size + '. That is up to ' + perAccount +
+        ' per account per round with ' + variants + ' variant' + (variants === 1 ? '' : 's') + '; Max per day still caps it.'
+      : size + ' total per account per round, split across ' + variants + ' variant' + (variants === 1 ? '' : 's') +
+        '; Max per day still caps it.';
+    hint.textContent += hours > 0
+      ? ' Each account waits ' + hours + ' h after its own round.'
+      : ' Each account can start its next round on the next scheduler pass.';
+    hint.textContent += ' Saving resets the next-round timer; the first round sends when the campaign next runs.';
+  }
+
+  function openCampRounds(id) {
+    var camp = campaignData.filter(function (c) { return c.id === id; })[0];
+    if (!camp) return;
+    campRoundsCampaignId = id;
+    var enabled = !!camp.eventBatchSize;
+    document.getElementById('campRoundsEnabled').checked = enabled;
+    document.getElementById('campRoundsMode').value =
+      camp.batchSizeMode === 'per_account' || (enabled && !camp.batchSizeMode) ? 'per_account' : 'per_variant';
+    document.getElementById('campRoundsSize').value = String(camp.eventBatchSize || 300);
+    document.getElementById('campRoundsDelay').value = String(
+      camp.batchDelayMinutes === undefined ? 24 : Math.round(camp.batchDelayMinutes / 60),
+    );
+    refreshCampRoundsModal();
+    openModal('campRoundsModal');
+  }
+
+  function saveCampRounds(btn) {
+    var id = campRoundsCampaignId;
+    if (!id) return;
+    var enabled = document.getElementById('campRoundsEnabled').checked;
+    var body;
+    if (enabled) {
+      var size = Number(document.getElementById('campRoundsSize').value);
+      var hours = Number(document.getElementById('campRoundsDelay').value);
+      if (!Number.isFinite(size) || size < 1 || size > 1000) {
+        toast('Round size must be between 1 and 1000', 'error');
+        return;
+      }
+      if (!Number.isFinite(hours) || hours < 0) {
+        toast('The wait between rounds must be zero or more', 'error');
+        return;
+      }
+      body = {
+        eventBatchSize: Math.floor(size),
+        batchDelayMinutes: Math.round(hours * 60),
+        batchSizeMode: document.getElementById('campRoundsMode').value === 'per_account' ? 'per_account' : 'per_variant',
+        resetBatchTimers: true,
+      };
+    } else {
+      body = { eventBatchSize: null, batchDelayMinutes: null, batchSizeMode: null };
+    }
+
+    withBusy(btn, api('/api/campaigns/' + id, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }))
+      .then(function () {
+        closeModal('campRoundsModal');
+        toast(enabled ? 'Bulk rounds saved' : 'Bulk rounds turned off', 'success');
+        campRoundsCampaignId = null;
         loadCampaigns();
         if (currentCampaignId === id) openCampaignDetail(id);
       })
@@ -6940,6 +7879,27 @@
     return 'Nothing can send right now — check the <strong>Sending accounts</strong> tab. An account may be paused, resting, or outside its sending hours.';
   }
 
+  /**
+   * Describe the bulk-round shape separately from the daily-cap estimate: the operator needs to see
+   * whether 300 means "per variant event" or "total per account" before they approve the campaign.
+   */
+  function campaignBatchText(c) {
+    if (!c.eventBatchSize) return '';
+    var variants = c.copyVariants && c.copyVariants.length ? c.copyVariants.length : 1;
+    var mode = c.batchSizeMode === 'per_variant' ? 'per_variant' : 'per_account';
+    var perAccount = mode === 'per_variant' ? c.eventBatchSize * variants : c.eventBatchSize;
+    var hours = c.batchDelayMinutes ? c.batchDelayMinutes / 60 : 0;
+    var delay = hours > 0
+      ? 'every ' + hours + ' hour' + (hours === 1 ? '' : 's')
+      : 'with no wait between rounds';
+    var shape = mode === 'per_variant'
+      ? 'up to ' + c.eventBatchSize + ' per variant event (' + perAccount + ' per account per round with ' +
+        variants + ' variant' + (variants === 1 ? '' : 's') + ')'
+      : c.eventBatchSize + ' total per account per round, split across ' + variants +
+        ' variant' + (variants === 1 ? '' : 's');
+    return '<p class="muted">Bulk rounds: ' + esc(shape) + '; each account gets its own round ' + esc(delay) + '.</p>';
+  }
+
   function renderCampaignDetail(c, plan, stats) {
     currentCampaign = c;
     document.getElementById('campaignDetailTitle').textContent = c.name;
@@ -6950,8 +7910,13 @@
     var percents = campSharePercents(c.senders);
     var rows = (c.perSender || []).map(function (p) {
       var share = p.enabled && percents[p.connectionId] !== undefined ? percents[p.connectionId] + '%' : '—';
+      var perNext = p.nextBatchAt || (c.eventBatchSize ? c.nextBatchAt : undefined);
+      var batchLive = c.eventBatchSize && (c.status === 'active' || c.status === 'paused');
+      var nextRound = batchLive
+        ? (perNext && perNext > Date.now() ? prettyDate(perNext) : 'Due now')
+        : '—';
       return '<tr><td>' + esc(connName(p.connectionId)) + '</td><td>' + share + '</td><td>' + p.sent + '</td><td>' + p.queued +
-        '</td><td>' + p.failed + '</td><td>' + (p.enabled ? 'yes' : 'no') + '</td></tr>';
+        '</td><td>' + p.failed + '</td><td>' + esc(nextRound) + '</td><td>' + (p.enabled ? 'yes' : 'no') + '</td></tr>';
     }).join('');
 
     var tabs = [
@@ -6976,11 +7941,12 @@
         '<div class="summary__item"><span class="summary__value">' + counts.failed + '</span><span class="summary__label">didn\'t go through</span></div>' +
       '</div>' +
       '<p class="muted">' + planText + '</p>' +
+      campaignBatchText(c) +
       campaignVariantsHtml(c) +
       (c.lastError ? '<p class="muted" style="color:var(--danger)">' + esc(c.lastError) + '</p>' : '') +
       '<h3 class="detail__sub">Progress by account</h3>' +
-      '<table class="map"><thead><tr><th>Account</th><th>Share</th><th>Sent</th><th>Waiting</th><th>Couldn\'t send</th><th>On</th></tr></thead><tbody>' +
-        (rows || '<tr><td colspan="6" class="muted">Nothing sent yet.</td></tr>') + '</tbody></table>' +
+      '<table class="map"><thead><tr><th>Account</th><th>Share</th><th>Sent</th><th>Waiting</th><th>Couldn\'t send</th><th>Next round</th><th>On</th></tr></thead><tbody>' +
+        (rows || '<tr><td colspan="7" class="muted">Nothing sent yet.</td></tr>') + '</tbody></table>' +
       campaignStatsHtml(stats) +
       campaignVerificationHtml(currentCampaignVerification);
 
@@ -7024,13 +7990,14 @@
     return scope === 'full' ? crmFullState : crmTabState;
   }
 
-  function crmQueryString(state) {
+  function crmQueryString(state, overrides) {
     var params = new URLSearchParams();
+    var query = Object.assign({}, state.query, overrides || {});
     ['q', 'rsvp', 'zoom', 'send', 'sender', 'variant', 'followUp', 'sort'].forEach(function (key) {
-      if (state.query[key]) params.set(key, state.query[key]);
+      if (query[key]) params.set(key, query[key]);
     });
-    params.set('offset', state.query.offset || 0);
-    params.set('limit', state.query.limit || 50);
+    params.set('offset', query.offset || 0);
+    params.set('limit', query.limit || 50);
     return params.toString();
   }
 
@@ -7040,6 +8007,56 @@
     if (value === 'tentative') return 'Maybe';
     if (value === 'needsAction') return 'No reply';
     return 'Not sent';
+  }
+
+  var CRM_REPLY_CHOICES = [
+    { value: 'accepted', label: 'Yes', summaryKey: 'accepted' },
+    { value: 'tentative', label: 'Maybe', summaryKey: 'tentative' },
+    { value: 'declined', label: 'No', summaryKey: 'declined' },
+    { value: 'no_reply', label: 'No reply', summaryKey: 'noReply' },
+    { value: 'none', label: 'Not sent', summaryKey: 'none' }
+  ];
+
+  function crmReplyValues(value) {
+    var chosen = String(value || '').split(',').map(function (part) {
+      return part.trim();
+    });
+    return CRM_REPLY_CHOICES.map(function (choice) { return choice.value; }).filter(function (choice) {
+      return chosen.indexOf(choice) !== -1;
+    });
+  }
+
+  function crmReplyQuery(values) {
+    return CRM_REPLY_CHOICES.map(function (choice) { return choice.value; }).filter(function (choice) {
+      return values.indexOf(choice) !== -1;
+    }).join(',');
+  }
+
+  function crmReplyCheckboxesHtml(summary, selected, attribute) {
+    var chosen = crmReplyValues(selected);
+    var counts = summary && summary.rsvp ? summary.rsvp : {};
+    return '<div class="daychks crm-reply__choices">' + CRM_REPLY_CHOICES.map(function (choice) {
+      var count = counts[choice.summaryKey];
+      return '<label class="daychk"><input type="checkbox" ' + attribute + '="' + choice.value + '"' +
+        (chosen.indexOf(choice.value) !== -1 ? ' checked' : '') + ' />' +
+        '<span>' + esc(choice.label) +
+        (typeof count === 'number' ? ' (' + count + ')' : '') + '</span></label>';
+    }).join('') + '</div>';
+  }
+
+  function crmReplyPresetsHtml(attribute) {
+    return '<div class="crm-reply__presets">' +
+      '<button type="button" class="link-btn" ' + attribute + '="yes-maybe">Yes + Maybe</button>' +
+      '<button type="button" class="link-btn" ' + attribute + '="yes">Yes only</button>' +
+      '<button type="button" class="link-btn" ' + attribute + '="clear">Clear</button>' +
+      '</div>';
+  }
+
+  function crmFollowUpLabel(value) {
+    if (value === 'todo') return 'To contact';
+    if (value === 'contacted') return 'Contacted';
+    if (value === 'done') return 'Done';
+    return 'None';
   }
 
   function crmZoomLabel(value) {
@@ -7188,14 +8205,6 @@
 
   function crmFiltersHtml(data, state) {
     var q = state.query;
-    var rsvpOptions = [
-      { value: '', label: 'All replies' },
-      { value: 'accepted', label: 'Yes' },
-      { value: 'declined', label: 'No' },
-      { value: 'tentative', label: 'Maybe' },
-      { value: 'no_reply', label: 'No reply' },
-      { value: 'none', label: 'Not sent' }
-    ];
     var zoomOptions = [
       { value: '', label: 'All Zoom results' },
       { value: 'attended', label: 'Attended' },
@@ -7239,7 +8248,12 @@
     return '<div class="crm-filters">' +
       '<label class="field"><span class="field__label">Search</span>' +
         '<input data-crm-filter="q" value="' + esc(q.q || '') + '" placeholder="Name, email or company" /></label>' +
-      crmSelectHtml('Reply', 'rsvp', rsvpOptions, q.rsvp) +
+      '<div class="field crm-reply" role="group" aria-label="Reply">' +
+        '<span class="field__label">Reply</span>' +
+        crmReplyCheckboxesHtml(data.summary, q.rsvp, 'data-crm-rsvp') +
+        crmReplyPresetsHtml('data-crm-rsvp-preset') +
+        '<span class="field__hint">None selected = all replies.</span>' +
+      '</div>' +
       crmSelectHtml('Zoom', 'zoom', zoomOptions, q.zoom) +
       crmSelectHtml('Send', 'send', sendOptions, q.send) +
       crmSelectHtml('Follow-up', 'followUp', followOptions, q.followUp) +
@@ -7252,6 +8266,7 @@
   function crmToolbarHtml(mode) {
     var actions = ['<button type="button" class="btn btn--ghost btn--sm" data-crm-refresh>Refresh</button>'];
     if (mode === 'tab') {
+      actions.push('<button type="button" class="btn btn--ghost btn--sm" data-crm-export>Export CSV</button>');
       actions.push('<button type="button" class="btn btn--outline btn--sm" data-crm-open-full>Open full CRM</button>');
     }
     return '<div class="crm-toolbar">' +
@@ -7572,15 +8587,146 @@
     showView('campaign-crm');
   }
 
-  function crmDownload() {
-    if (!crmFullState.campaignId || !crmFullState.data) return;
-    var url = '/api/campaigns/' + encodeURIComponent(crmFullState.campaignId) + '/crm/export?' + crmQueryString(crmFullState);
+  function crmExportActiveFilters(state) {
+    var query = state.query || {};
+    var bits = [];
+    if (query.q) bits.push('Search: ' + query.q);
+    if (query.zoom) bits.push('Zoom: ' + crmZoomLabel(query.zoom));
+    if (query.send) bits.push('Send: ' + crmSendLabel(query.send));
+    if (query.followUp) bits.push('Follow-up: ' + crmFollowUpLabel(query.followUp));
+    if (query.variant) bits.push('Copy: ' + query.variant);
+    if (query.sender) {
+      var sender = null;
+      if (state.data && state.data.filters && state.data.filters.senders) {
+        sender = state.data.filters.senders.filter(function (entry) {
+          return entry.connectionId === query.sender;
+        })[0];
+      }
+      bits.push('Sending account: ' + (sender ? sender.name : query.sender));
+    }
+    return bits;
+  }
+
+  function renderCrmExportChooser() {
+    var draft = crmExportDraft;
+    if (!draft) return;
+    var state = crmStateFor(draft.scope);
+    var campaign = document.getElementById('crmExportCampaign');
+    if (campaign) {
+      campaign.textContent = state.data && state.data.campaign && state.data.campaign.name
+        ? state.data.campaign.name
+        : 'Campaign';
+    }
+    var choices = document.getElementById('crmExportReplyChoices');
+    if (choices) {
+      choices.innerHTML = state.data
+        ? crmReplyCheckboxesHtml(state.data.summary, draft.rsvp, 'data-crm-export-rsvp')
+        : '';
+    }
+    var presets = document.getElementById('crmExportReplyPresets');
+    if (presets) presets.innerHTML = crmReplyPresetsHtml('data-crm-export-preset');
+    var hint = document.getElementById('crmExportHint');
+    if (hint) {
+      var active = state.data ? crmExportActiveFilters(state) : [];
+      hint.textContent = 'Leave every reply unchecked to include all replies. ' +
+        (active.length
+          ? 'Also applying — ' + active.join(' · ') + '.'
+          : 'No other table filters are active.');
+    }
+  }
+
+  function updateCrmExportCount(text) {
+    var out = document.getElementById('crmExportCount');
+    if (out) out.textContent = text;
+  }
+
+  function refreshCrmExportCount() {
+    var draft = crmExportDraft;
+    if (!draft) return;
+    var state = crmStateFor(draft.scope);
+    var seq = ++draft.seq;
+    updateCrmExportCount('Counting…');
+    var query = crmQueryString(state, { rsvp: draft.rsvp, offset: 0, limit: 1 });
+    api('/api/campaigns/' + encodeURIComponent(draft.campaignId) + '/crm?' + query)
+      .then(function (data) {
+        if (crmExportDraft !== draft || draft.seq !== seq) return;
+        var total = data.total || 0;
+        updateCrmExportCount(total.toLocaleString() +
+          (total === 1 ? ' person matches' : ' people match') +
+          ' these filters. The CSV includes every match, not just this page.');
+      })
+      .catch(function () {
+        if (crmExportDraft !== draft || draft.seq !== seq) return;
+        updateCrmExportCount('The count could not be loaded. The download will still use these filters.');
+      });
+  }
+
+  function scheduleCrmExportCount() {
+    var draft = crmExportDraft;
+    if (!draft) return;
+    clearTimeout(draft.timer);
+    draft.seq += 1;
+    updateCrmExportCount('Counting…');
+    draft.timer = setTimeout(refreshCrmExportCount, 250);
+  }
+
+  function openCrmExport(scope) {
+    var state = crmStateFor(scope);
+    if (!state.campaignId || !state.data) return;
+    crmExportDraft = {
+      scope: scope,
+      campaignId: state.campaignId,
+      rsvp: state.query.rsvp || '',
+      seq: 0,
+      timer: null
+    };
+    renderCrmExportChooser();
+    refreshCrmExportCount();
+    openModal('crmExportModal');
+  }
+
+  function handleCrmExportClick(e) {
+    if (!crmExportDraft) return;
+    if (e.target.closest('[data-close="crmExportModal"]')) {
+      crmExportDraft = null;
+      return;
+    }
+    var preset = e.target.closest('[data-crm-export-preset]');
+    if (!preset) return;
+    var kind = preset.dataset.crmExportPreset;
+    crmExportDraft.rsvp = kind === 'yes-maybe'
+      ? 'accepted,tentative'
+      : kind === 'yes' ? 'accepted' : '';
+    renderCrmExportChooser();
+    scheduleCrmExportCount();
+  }
+
+  function handleCrmExportChange(e) {
+    var box = e.target.closest('[data-crm-export-rsvp]');
+    if (!box || !crmExportDraft) return;
+    var group = document.getElementById('crmExportReplyChoices');
+    if (!group || !group.contains(box)) return;
+    var checked = group.querySelectorAll('[data-crm-export-rsvp]:checked');
+    var values = Array.prototype.map.call(checked, function (entry) { return entry.value; });
+    crmExportDraft.rsvp = crmReplyQuery(values);
+    scheduleCrmExportCount();
+  }
+
+  function downloadCrmExport() {
+    var draft = crmExportDraft;
+    if (!draft) return;
+    var state = crmStateFor(draft.scope);
+    clearTimeout(draft.timer);
+    var url = '/api/campaigns/' + encodeURIComponent(draft.campaignId) + '/crm/export?' +
+      crmQueryString(state, { rsvp: draft.rsvp, offset: 0 });
     var link = document.createElement('a');
     link.href = url;
     link.download = '';
     document.body.appendChild(link);
     link.click();
     link.remove();
+    crmExportDraft = null;
+    closeModal('crmExportModal');
   }
 
   function saveCrmNote(button, scope) {
@@ -7609,11 +8755,38 @@
       .catch(function (err) { toast(err.message, 'error'); });
   }
 
+  function setCrmReplyFilter(scope, values) {
+    var state = crmStateFor(scope);
+    var rsvp = crmReplyQuery(values);
+    if (rsvp) state.query.rsvp = rsvp;
+    else delete state.query.rsvp;
+    state.query.offset = 0;
+    state.expanded = {};
+    clearTimeout(state.searchTimer);
+    state.searchTimer = null;
+    loadCrm(scope, true);
+  }
+
   function handleCrmClick(e, scope) {
     var state = crmStateFor(scope);
     var failedPeople = e.target.closest('[data-open-crm-failed]');
     if (failedPeople) {
       openCampaignFailedPeople();
+      return;
+    }
+
+    var exportButton = e.target.closest('[data-crm-export]');
+    if (exportButton) {
+      openCrmExport(scope);
+      return;
+    }
+
+    var replyPreset = e.target.closest('[data-crm-rsvp-preset]');
+    if (replyPreset) {
+      var preset = replyPreset.dataset.crmRsvpPreset;
+      setCrmReplyFilter(scope, preset === 'yes-maybe'
+        ? ['accepted', 'tentative']
+        : preset === 'yes' ? ['accepted'] : []);
       return;
     }
 
@@ -7679,6 +8852,15 @@
   }
 
   function handleCrmFilterChange(e, scope) {
+    var reply = e.target.closest('[data-crm-rsvp]');
+    if (reply) {
+      var group = reply.closest('.crm-reply');
+      var checked = group ? group.querySelectorAll('[data-crm-rsvp]:checked') : [];
+      var values = Array.prototype.map.call(checked, function (box) { return box.value; });
+      setCrmReplyFilter(scope, values);
+      return;
+    }
+
     var el = e.target.closest('[data-crm-filter]');
     if (!el) return;
     var state = crmStateFor(scope);
@@ -8157,20 +9339,36 @@
   $('#campSave').addEventListener('click', function () { saveCampaign(this); });
   $('#campScheduleSave').addEventListener('click', function () { saveCampSchedule(this); });
   $('#campDeadlineSave').addEventListener('click', function () { saveCampDeadline(this); });
+  $('#campRoundsSave').addEventListener('click', function () { saveCampRounds(this); });
+  $('#campRoundsEnabled').addEventListener('change', refreshCampRoundsModal);
+  $('#campRoundsMode').addEventListener('change', refreshCampRoundsModal);
+  ['campRoundsSize', 'campRoundsDelay'].forEach(function (id) {
+    var field = document.getElementById(id);
+    if (field) field.addEventListener('input', refreshCampRoundsModal);
+  });
   $('#campZoomSave').addEventListener('click', function () { saveCampZoomHost(this); });
   $('#campStartMode').addEventListener('change', function () {
     document.getElementById('campStartAtWrap').hidden = this.value !== 'later';
     refreshCampPlan();
   });
   $('#campBatch').addEventListener('change', function () {
-    document.getElementById('campBatchFields').hidden = !this.checked;
+    refreshCampBatchUi();
     refreshCampPlan();
+  });
+  var campBatchMode = document.getElementById('campBatchMode');
+  if (campBatchMode) campBatchMode.addEventListener('change', refreshCampPlan);
+  ['campBatchSize', 'campBatchDelay'].forEach(function (id) {
+    var field = document.getElementById(id);
+    if (!field) return;
+    field.addEventListener('input', refreshCampBatchUi);
+    field.addEventListener('change', refreshCampPlan);
   });
   $('#campVariantsOn').addEventListener('change', function () {
     if (this.checked && !campCopyVariants.length) {
       campCopyVariants.push({ id: 'B', summary: '', description: '', registrationUrl: '' });
     }
     renderCampVariants();
+    refreshCampPlan();
   });
   $('#campAddVariant').addEventListener('click', addCampVariant);
   var campVariantsList = document.getElementById('campVariantsList');
@@ -8182,6 +9380,7 @@
     campCopyVariants = campCopyVariants.filter(function (v) { return v.id !== remove.dataset.removeVariant; });
     if (!campCopyVariants.length) document.getElementById('campVariantsOn').checked = false;
     renderCampVariants();
+    refreshCampPlan();
   });
   ['campStartAt', 'campStopBy'].forEach(function (id) {
     var field = document.getElementById(id);
@@ -8320,7 +9519,14 @@
     });
   }
   var crmExportBtn = document.getElementById('crmExport');
-  if (crmExportBtn) crmExportBtn.addEventListener('click', crmDownload);
+  if (crmExportBtn) crmExportBtn.addEventListener('click', function () { openCrmExport('full'); });
+  var crmExportModal = document.getElementById('crmExportModal');
+  if (crmExportModal) {
+    crmExportModal.addEventListener('click', handleCrmExportClick);
+    crmExportModal.addEventListener('change', handleCrmExportChange);
+  }
+  var crmExportDownloadBtn = document.getElementById('crmExportDownload');
+  if (crmExportDownloadBtn) crmExportDownloadBtn.addEventListener('click', downloadCrmExport);
 
   $('#editCopyAdd').addEventListener('click', addEditCopyVariant);
   var editCopyList = document.getElementById('editCopyVariantsList');
@@ -8389,6 +9595,7 @@
 
     if (action === 'campSchedule') { openCampSchedule(id); return; }
     if (action === 'campDeadline') { openCampDeadline(id); return; }
+    if (action === 'campRounds') { openCampRounds(id); return; }
     if (action === 'campZoomHost') { openCampZoomHost(id); return; }
 
     if (action === 'campEnd') {
@@ -8461,16 +9668,67 @@
       });
   }
 
+  function advisorLinkAttrs(link) {
+    if (!link || !link.view) return '';
+    var attrs = ' data-advisor-link="1" data-link-view="' + esc(link.view) + '"';
+    if (link.campaignId) attrs += ' data-link-campaign="' + esc(link.campaignId) + '"';
+    if (link.sessionId) attrs += ' data-link-session="' + esc(link.sessionId) + '"';
+    if (link.listId) attrs += ' data-link-list="' + esc(link.listId) + '"';
+    return attrs;
+  }
+
   function advisorRecCard(r) {
     return '<div class="card advisor">' +
       '<div class="conn__head"><span class="conn__name">' + esc(r.title) + '</span>' + advisorSeverityChip(r.severity) + '</div>' +
       '<p>' + esc(r.rationale) + '</p>' +
       (r.impact ? '<p class="muted">' + esc(r.impact) + '</p>' : '') +
       (r.actionLabel ? '<p class="muted">What this will change: <strong>' + esc(r.actionLabel) + '</strong></p>' : '') +
+      (!r.action && !r.actionLabel ? '<p class="muted">Information only — nothing changes.</p>' : '') +
       '<div class="conn__actions">' +
         (r.action ? '<button class="btn btn--primary btn--sm" data-action="advisorApply" data-id="' + esc(r.id) + '">Do it</button>' : '') +
+        (r.link ? '<button class="btn btn--outline btn--sm"' + advisorLinkAttrs(r.link) + '>' + esc(r.link.label || 'Open') + '</button>' : '') +
         '<button class="btn btn--ghost btn--sm" data-action="advisorDismiss" data-id="' + esc(r.id) + '">Ignore</button>' +
       '</div></div>';
+  }
+
+  function openAdvisorLink(btn) {
+    var view = btn.getAttribute('data-link-view');
+    var campaignId = btn.getAttribute('data-link-campaign');
+    var sessionId = btn.getAttribute('data-link-session');
+
+    if (view === 'campaign' && campaignId) {
+      showView('campaigns');
+      openCampaignDetail(campaignId);
+      return;
+    }
+    if (view === 'campaign-crm' && campaignId) {
+      openCampaignCrm(campaignId);
+      return;
+    }
+    if (view === 'campaign-copy' && campaignId) {
+      showView('campaigns');
+      openCampaignDetail(campaignId).then(function () {
+        if (currentCampaignId !== campaignId || !currentCampaign) return;
+        var c = currentCampaign;
+        if ((c.status === 'draft' || c.status === 'scheduled') && !c.startedAt) openEditCopy();
+        else toast('Copy Coach is only available for draft or scheduled campaigns.', 'info');
+      });
+      return;
+    }
+    if (view === 'call' && sessionId) {
+      showView('attendance');
+      openSession(sessionId);
+      return;
+    }
+    if (view === 'lists') {
+      showView('lists');
+      return;
+    }
+    if (view === 'senders') {
+      showView('senders');
+      return;
+    }
+    showView('campaigns');
   }
 
   function renderAdvisor(d) {
@@ -8580,6 +9838,12 @@
   $('#advisorBody').addEventListener('click', function (e) {
     if (e.target.closest('#advisorAsk')) {
       askAdvisorQuestion();
+      return;
+    }
+
+    var link = e.target.closest('[data-advisor-link]');
+    if (link) {
+      openAdvisorLink(link);
       return;
     }
 
@@ -8830,6 +10094,7 @@
   /* ---- Cross-campaign statistics ---- */
   var statsDays = 30;
   var statsTicket = 0;
+  var statsInsightsTicket = 0;
 
   /**
    * A brand-new account has nothing to chart, and a wall of zeros looks broken rather than new.
@@ -9118,6 +10383,94 @@
   }
 
 
+  /**
+   * The Statistics tab reads the same stored analysis as the Assistant tab. It never calls the AI
+   * on a period change: Check this period is the only action that spends a request, and the
+   * built-in rules still run when no provider is configured.
+   */
+  function loadStatsInsights() {
+    var card = document.getElementById('statsInsightsCard');
+    var el = document.getElementById('statsInsights');
+    if (!card || !el) return Promise.resolve();
+
+    statsInsightsTicket += 1;
+    var ticket = statsInsightsTicket;
+    var allowed = !authState.enabled || isAdmin();
+    card.hidden = !allowed;
+    if (!allowed) {
+      el.innerHTML = '';
+      return Promise.resolve();
+    }
+
+    el.innerHTML = '<div class="skeleton skel-card"></div>';
+    return api('/api/advisor')
+      .then(function (d) {
+        if (ticket !== statsInsightsTicket) return;
+        renderStatsInsights(d);
+      })
+      .catch(function (e) {
+        if (ticket !== statsInsightsTicket) return;
+        el.innerHTML = '<p class="muted">Could not load suggestions: ' + esc(e.message) + '</p>';
+      });
+  }
+
+  function renderStatsInsights(d) {
+    var el = document.getElementById('statsInsights');
+    var a = d && d.analysis;
+
+    if (!a) {
+      el.innerHTML = '<div class="empty">' +
+        '<div class="empty__icon">' + icon('spark') + '</div>' +
+        '<h2 class="empty__title">No suggestions yet</h2>' +
+        '<p class="empty__text">Press Check this period to look over the last ' + statsDays +
+        ' days. Built-in checks work without an AI provider, and nothing changes until you press Do it.</p></div>' +
+        '<div class="conn__actions"><button class="btn btn--ghost btn--sm" data-stats-open-assistant>Open Assistant</button></div>';
+      return;
+    }
+
+    var recs = a.recommendations || [];
+    var open = recs.filter(function (r) { return r.state === 'open'; });
+    var resolved = recs.filter(function (r) { return r.state !== 'open'; });
+    var days = Number(a.days);
+    var hasPeriod = Number.isFinite(days) && days > 0;
+    var mismatch = !hasPeriod || days !== statsDays;
+
+    var html =
+      '<div class="conn__head">' +
+        '<span class="conn__name">' + (hasPeriod ? 'Last ' + days + ' days' : 'Stored analysis') + '</span>' +
+        (a.provider
+          ? '<span class="chip chip--success">' + esc(a.provider) + ' · ' + esc(a.model || '') + '</span>'
+          : '<span class="chip chip--neutral">built-in checks</span>') +
+        '<span class="chip chip--neutral">' + esc(relativeTime(a.createdAt)) + '</span>' +
+      '</div>' +
+      '<p>' + esc(a.summary) + '</p>' +
+      (a.note ? '<p class="muted">' + esc(a.note) + '</p>' : '');
+
+    if (mismatch) {
+      html += '<div class="sample-banner"><div>' +
+        (hasPeriod
+          ? 'This analysis covers the last ' + days + ' days, but Statistics is showing the last ' +
+            statsDays + ' days. Press Check this period to refresh it.'
+          : 'This analysis was saved before periods were recorded. Press Check this period to line it up with the last ' +
+            statsDays + ' days.') +
+        '</div></div>';
+    }
+
+    if (open.length) {
+      html += '<h4 class="detail__sub">' + open.length + ' suggestion' + (open.length === 1 ? '' : 's') + '</h4>' +
+        open.map(advisorRecCard).join('');
+    } else {
+      html += '<p class="muted">No open suggestions' + (hasPeriod ? ' for the last ' + days + ' days' : '') + '.</p>';
+    }
+
+    if (resolved.length) {
+      html += '<p class="muted">' + resolved.length + ' already handled.</p>';
+    }
+
+    html += '<div class="conn__actions"><button class="btn btn--ghost btn--sm" data-stats-open-assistant>Open Assistant</button></div>';
+    el.innerHTML = html;
+  }
+
   function loadStatsOverview() {
     var kpis = document.getElementById('statsKpis');
     if (!kpis) return Promise.resolve();
@@ -9132,6 +10485,7 @@
     ['statsDaily', 'statsRsvp', 'statsMailboxes', 'statsCampaigns', 'statsVerification'].forEach(function (id) {
       document.getElementById(id).innerHTML = '<div class="skeleton skel-card"></div>';
     });
+    loadStatsInsights();
 
     return api('/api/stats/overview?days=' + statsDays).then(function (data) {
       if (ticket !== statsTicket) return;
@@ -9303,6 +10657,61 @@
     statsRangeEl.addEventListener('change', function () {
       statsDays = Number(this.value) || 30;
       loadStatsOverview();
+    });
+  }
+
+  var statsInsightsCheckEl = document.getElementById('statsInsightsCheck');
+  if (statsInsightsCheckEl) {
+    statsInsightsCheckEl.addEventListener('click', function () {
+      var btn = this;
+      var days = statsDays;
+      withBusy(btn, api('/api/advisor/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ days: days })
+      }))
+        .then(function () {
+          toast('Checked the last ' + days + ' days', 'success');
+          return loadStatsInsights();
+        })
+        .catch(function (e) { toast(e.message, 'error'); });
+    });
+  }
+
+  var statsInsightsEl = document.getElementById('statsInsights');
+  if (statsInsightsEl) {
+    statsInsightsEl.addEventListener('click', function (e) {
+      var link = e.target.closest('[data-advisor-link]');
+      if (link) {
+        openAdvisorLink(link);
+        return;
+      }
+      if (e.target.closest('[data-stats-open-assistant]')) {
+        showView('advisor');
+        return;
+      }
+
+      var btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      var id = btn.dataset.id;
+
+      if (btn.dataset.action === 'advisorApply') {
+        withBusy(btn, api('/api/advisor/recommendations/' + id + '/apply', { method: 'POST' }))
+          .then(function (r) {
+            toast('Done: ' + (r.description || 'change saved'), 'success');
+            loadStatsOverview();
+            loadCampaigns();
+            loadSenders();
+          })
+          .catch(function (err) { toast(err.message, 'error'); });
+      } else if (btn.dataset.action === 'advisorDismiss') {
+        withBusy(btn, api('/api/advisor/recommendations/' + id + '/dismiss', { method: 'POST' }))
+          .then(function () {
+            toast('Dismissed', 'success');
+            loadStatsInsights();
+          })
+          .catch(function (err) { toast(err.message, 'error'); });
+      }
     });
   }
 

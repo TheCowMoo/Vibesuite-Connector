@@ -6,8 +6,14 @@ import { campaignVariants } from './campaignVariants';
 import { listCampaigns } from './campaignStore';
 import { collectCampaignStats } from './campaignStatsCollect';
 import { aggregateCopyPatterns, type CopyPatternRow, type CopyPatterns } from './copyPatterns';
+import { currentWorkspaceId } from './workspaceContext';
 
 const CACHE_TTL_SECONDS = env.COPY_PATTERNS_CACHE_MINUTES * 60;
+
+function cacheKey(): string {
+  const workspaceId = currentWorkspaceId();
+  return workspaceId ? REDIS_KEYS.workspaceCopyPatterns(workspaceId) : REDIS_KEYS.copyPatterns();
+}
 
 function parseCache(raw: string | null): CopyPatterns | null {
   if (!raw) return null;
@@ -27,7 +33,11 @@ function parseCache(raw: string | null): CopyPatterns | null {
  * evidence: failures are logged and the caller can continue with current-campaign evidence only.
  */
 export async function collectCopyPatterns(now = Date.now()): Promise<CopyPatterns> {
-  const cached = parseCache(await redis.get(REDIS_KEYS.copyPatterns()));
+  const workspaceId = currentWorkspaceId();
+  let cached = parseCache(await redis.get(cacheKey()));
+  if (!cached && workspaceId === 'default') {
+    cached = parseCache(await redis.get(REDIS_KEYS.copyPatterns()));
+  }
   if (cached && now - cached.generatedAt < CACHE_TTL_SECONDS * 1000) return cached;
 
   const campaigns = (await listCampaigns()).filter((camp) => camp.startedAt);
@@ -59,6 +69,6 @@ export async function collectCopyPatterns(now = Date.now()): Promise<CopyPattern
   }
 
   const patterns = aggregateCopyPatterns(rows, now);
-  await redis.set(REDIS_KEYS.copyPatterns(), JSON.stringify(patterns), 'EX', CACHE_TTL_SECONDS);
+  await redis.set(cacheKey(), JSON.stringify(patterns), 'EX', CACHE_TTL_SECONDS);
   return patterns;
 }

@@ -2,6 +2,7 @@ import { redis } from '../queue/connection';
 import { REDIS_KEYS } from '../config/constants';
 import { env } from '../config/env';
 import { seal, open } from '../lib/crypto';
+import { currentWorkspaceId } from './workspaceContext';
 
 /**
  * Credentials and template for platform email, sent through GoHighLevel.
@@ -21,8 +22,15 @@ export interface SystemEmailSettings {
 export const DEFAULT_FROM_EMAIL = 'info@connect.vibesuite.io';
 export const DEFAULT_FROM_NAME = 'Vibesuite';
 
+function systemEmailKey(): string {
+  const workspaceId = currentWorkspaceId();
+  return workspaceId ? REDIS_KEYS.workspaceSystemEmailSettings(workspaceId) : REDIS_KEYS.systemEmailSettings();
+}
+
 export async function getSystemEmailSettings(): Promise<SystemEmailSettings> {
-  const raw = await redis.get(REDIS_KEYS.systemEmailSettings());
+  const workspaceId = currentWorkspaceId();
+  let raw = await redis.get(systemEmailKey());
+  if (!raw && workspaceId === 'default') raw = await redis.get(REDIS_KEYS.systemEmailSettings());
   if (!raw) return {};
   try {
     return JSON.parse(open(raw, env.CREDENTIALS_ENCRYPTION_KEY)) as SystemEmailSettings;
@@ -32,7 +40,7 @@ export async function getSystemEmailSettings(): Promise<SystemEmailSettings> {
 }
 
 export async function saveSystemEmailSettings(s: SystemEmailSettings): Promise<void> {
-  await redis.set(REDIS_KEYS.systemEmailSettings(), seal(JSON.stringify(s), env.CREDENTIALS_ENCRYPTION_KEY));
+  await redis.set(systemEmailKey(), seal(JSON.stringify(s), env.CREDENTIALS_ENCRYPTION_KEY));
 }
 
 export interface ResolvedSystemEmail {

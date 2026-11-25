@@ -70,6 +70,26 @@ export function groupEmailsByVariant(
 }
 
 /**
+ * Cap each variant group at `limit`, returning the selected groups and every email above the cap.
+ *
+ * `per_variant` batching uses this so a two-variant campaign creates two 300-person events instead of
+ * silently sending 150 + 150. The excess goes back to the front of the mailbox queue.
+ */
+export function capVariantGroups(
+  groups: Map<CopyVariantId, string[]>,
+  limit: number,
+): { selected: Map<CopyVariantId, string[]>; excess: string[] } {
+  const cap = Math.max(1, Math.floor(limit));
+  const selected = new Map<CopyVariantId, string[]>();
+  const excess: string[] = [];
+  for (const [id, emails] of groups) {
+    selected.set(id, emails.slice(0, cap));
+    if (emails.length > cap) excess.push(...emails.slice(cap));
+  }
+  return { selected, excess };
+}
+
+/**
  * Keep the legacy `event.summary`/`event.description` fields aligned with variant A. They are still
  * what cards, attendance labels and older clients read; variant A is also the operator's base copy.
  */

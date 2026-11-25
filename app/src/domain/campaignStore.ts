@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { redis } from '../queue/connection';
 import { REDIS_KEYS } from '../config/constants';
 import type { Campaign, RecipientRecord } from './campaign';
+import { currentWorkspaceId, recordVisible, workspaceForWrite } from './workspaceContext';
 
 async function readJson<T>(key: string): Promise<T | null> {
   const raw = await redis.get(key);
@@ -14,31 +15,55 @@ async function readJson<T>(key: string): Promise<T | null> {
 }
 
 export async function createCampaign(input: Omit<Campaign, 'id' | 'createdAt'>): Promise<Campaign> {
-  const rec: Campaign = { ...input, id: randomUUID(), createdAt: Date.now() };
+  const workspaceId = workspaceForWrite();
+  const rec: Campaign = { ...input, workspaceId, id: randomUUID(), createdAt: Date.now() };
   await redis
     .multi()
     .sadd(REDIS_KEYS.campaignsIndex(), rec.id)
+    .sadd(REDIS_KEYS.workspaceCampaigns(workspaceId), rec.id)
     .set(REDIS_KEYS.campaign(rec.id), JSON.stringify(rec))
     .exec();
   return rec;
 }
 
 export async function getCampaign(id: string): Promise<Campaign | null> {
-  return readJson<Campaign>(REDIS_KEYS.campaign(id));
+  const rec = await readJson<Campaign>(REDIS_KEYS.campaign(id));
+  return rec && recordVisible(rec.workspaceId) ? rec : null;
 }
 
 export async function saveCampaign(rec: Campaign): Promise<void> {
-  await redis.set(REDIS_KEYS.campaign(rec.id), JSON.stringify(rec));
+  if (!rec.workspaceId) rec.workspaceId = workspaceForWrite();
+  await redis
+    .multi()
+    .sadd(REDIS_KEYS.workspaceCampaigns(rec.workspaceId), rec.id)
+    .set(REDIS_KEYS.campaign(rec.id), JSON.stringify(rec))
+    .exec();
+}
+
+/** Worker-only: every campaign across every workspace. Never use from an API route. */
+export async function listAllCampaigns(): Promise<Campaign[]> {
+  const ids = await redis.smembers(REDIS_KEYS.campaignsIndex());
+  const recs = await Promise.all(ids.map((id) => readJson<Campaign>(REDIS_KEYS.campaign(id))));
+  return recs.filter((c): c is Campaign => c !== null).sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export async function listCampaigns(): Promise<Campaign[]> {
-  const ids = await redis.smembers(REDIS_KEYS.campaignsIndex());
-  const recs = await Promise.all(ids.map((id) => getCampaign(id)));
-  return recs.filter((c): c is Campaign => c !== null).sort((a, b) => b.createdAt - a.createdAt);
+  const workspaceId = currentWorkspaceId();
+  let ids = workspaceId
+    ? await redis.smembers(REDIS_KEYS.workspaceCampaigns(workspaceId))
+    : await redis.smembers(REDIS_KEYS.campaignsIndex());
+  if (workspaceId === 'default') {
+    ids = await redis.smembers(REDIS_KEYS.campaignsIndex());
+  }
+  const recs = await Promise.all(ids.map((id) => readJson<Campaign>(REDIS_KEYS.campaign(id))));
+  return recs
+    .filter((c): c is Campaign => c !== null && recordVisible(c.workspaceId))
+    .sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export async function deleteCampaign(id: string): Promise<void> {
   const rec = await getCampaign(id);
+  if (!rec) return;
   const multi = redis
     .multi()
     .srem(REDIS_KEYS.campaignsIndex(), id)
@@ -46,6 +71,7 @@ export async function deleteCampaign(id: string): Promise<void> {
     .del(REDIS_KEYS.campaignRecipients(id))
     .del(REDIS_KEYS.campaignVariantMap(id))
     .del(REDIS_KEYS.campaignCrmNotes(id));
+  if (rec.workspaceId) multi.srem(REDIS_KEYS.workspaceCampaigns(rec.workspaceId), id);
   if (rec) {
     for (const s of rec.senders) {
       multi.del(REDIS_KEYS.campaignQueue(id, s.connectionId)).del(REDIS_KEYS.campaignSender(id, s.connectionId));

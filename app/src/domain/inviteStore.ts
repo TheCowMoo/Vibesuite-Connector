@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { redis } from '../queue/connection';
 import { REDIS_KEYS } from '../config/constants';
+import { currentWorkspaceId, recordVisible, workspaceForWrite } from './workspaceContext';
 
 export interface InviteBatch {
   chunk: number;
@@ -22,6 +23,7 @@ export interface InviteSenderSummary {
 
 export interface InviteRecord {
   id: string;
+  workspaceId?: string;
   listId: string;
   listName: string;
   segments: string[];
@@ -42,10 +44,12 @@ export interface InviteRecord {
 }
 
 export async function createInviteRecord(input: Omit<InviteRecord, 'id' | 'createdAt'>): Promise<InviteRecord> {
-  const rec: InviteRecord = { ...input, id: randomUUID(), createdAt: Date.now() };
+  const workspaceId = workspaceForWrite();
+  const rec: InviteRecord = { ...input, workspaceId, id: randomUUID(), createdAt: Date.now() };
   await redis
     .multi()
     .sadd(REDIS_KEYS.invitesIndex(), rec.id)
+    .sadd(REDIS_KEYS.workspaceInvites(workspaceId), rec.id)
     .set(REDIS_KEYS.invite(rec.id), JSON.stringify(rec))
     .sadd(REDIS_KEYS.listInvites(rec.listId), rec.id)
     .exec();
@@ -56,7 +60,8 @@ export async function getInvite(id: string): Promise<InviteRecord | null> {
   const raw = await redis.get(REDIS_KEYS.invite(id));
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as InviteRecord;
+    const rec = JSON.parse(raw) as InviteRecord;
+    return recordVisible(rec.workspaceId) ? rec : null;
   } catch {
     return null;
   }
@@ -64,17 +69,29 @@ export async function getInvite(id: string): Promise<InviteRecord | null> {
 
 /** Persist an existing record, e.g. after a scheduled round appended its events. */
 export async function saveInvite(rec: InviteRecord): Promise<void> {
-  await redis.set(REDIS_KEYS.invite(rec.id), JSON.stringify(rec));
+  if (!rec.workspaceId) rec.workspaceId = workspaceForWrite();
+  await redis
+    .multi()
+    .sadd(REDIS_KEYS.workspaceInvites(rec.workspaceId), rec.id)
+    .set(REDIS_KEYS.invite(rec.id), JSON.stringify(rec))
+    .exec();
 }
 
 export async function listInvites(): Promise<InviteRecord[]> {
-  const ids = await redis.smembers(REDIS_KEYS.invitesIndex());
+  const workspaceId = currentWorkspaceId();
+  let ids = workspaceId
+    ? await redis.smembers(REDIS_KEYS.workspaceInvites(workspaceId))
+    : await redis.smembers(REDIS_KEYS.invitesIndex());
+  if (workspaceId === 'default') {
+    ids = await redis.smembers(REDIS_KEYS.invitesIndex());
+  }
   const recs = await Promise.all(
     ids.map(async (id) => {
       const raw = await redis.get(REDIS_KEYS.invite(id));
       if (!raw) return null;
       try {
-        return JSON.parse(raw) as InviteRecord;
+        const rec = JSON.parse(raw) as InviteRecord;
+        return recordVisible(rec.workspaceId) ? rec : null;
       } catch {
         return null;
       }
@@ -85,8 +102,11 @@ export async function listInvites(): Promise<InviteRecord[]> {
 
 export async function deleteInvite(id: string): Promise<void> {
   const rec = await getInvite(id);
-  await redis.multi().srem(REDIS_KEYS.invitesIndex(), id).del(REDIS_KEYS.invite(id)).exec();
-  if (rec) await redis.srem(REDIS_KEYS.listInvites(rec.listId), id);
+  if (!rec) return;
+  const multi = redis.multi().srem(REDIS_KEYS.invitesIndex(), id).del(REDIS_KEYS.invite(id));
+  multi.srem(REDIS_KEYS.workspaceInvites(rec.workspaceId || 'default'), id);
+  multi.srem(REDIS_KEYS.listInvites(rec.listId), id);
+  await multi.exec();
 }
 
 /**

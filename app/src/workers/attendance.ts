@@ -19,6 +19,8 @@ import { matchingRules } from '../domain/condition';
 import { buildAttendanceContext } from '../domain/attendanceContext';
 import { tryClaimAttendanceDispatch, releaseAttendanceDispatch } from '../domain/attendanceDispatch';
 import { forEachLimit, withRetry } from '../domain/concurrency';
+import { clearWorkspace, enterWorkspace } from '../domain/workspaceContext';
+import { DEFAULT_WORKSPACE_ID } from '../domain/workspace';
 import { applyWorkflowRules, autoAssignAiWorkflows } from '../domain/attendanceWorkflows';
 import {
   buildAttendanceSegments,
@@ -199,8 +201,11 @@ async function resolveInvitedEmails(
 }
 
 export async function syncSession(sessionId: string): Promise<AttendanceReport> {
+  clearWorkspace();
   const session = await getSession(sessionId);
   if (!session) throw new Error('session not found');
+
+  enterWorkspace({ workspaceId: session.workspaceId || DEFAULT_WORKSPACE_ID, role: 'owner' });
 
   try {
     const provider = getProvider(session.provider);
@@ -324,8 +329,10 @@ export async function dispatchSession(
   sessionId: string,
   opts: DispatchOptions = {},
 ): Promise<DispatchResult> {
+  clearWorkspace();
   const session = await getSession(sessionId);
   if (!session) throw new Error('session not found');
+  enterWorkspace({ workspaceId: session.workspaceId || DEFAULT_WORKSPACE_ID, role: 'owner' });
   const report = await getAttendance(sessionId);
   if (!report) throw new Error('no attendance report yet — run sync first');
 

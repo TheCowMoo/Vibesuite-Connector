@@ -84,6 +84,33 @@ export function dueForNextBatch(lastSentAt: number | undefined, minDelayMs: numb
   return now - lastSentAt >= minDelayMs;
 }
 
+export interface BatchGateCampaign {
+  eventBatchSize?: number;
+  /** Legacy campaign-wide gate, used only until each sender has its own timer. */
+  nextBatchAt?: number;
+}
+
+export interface BatchGateSender {
+  nextBatchAt?: number;
+}
+
+/**
+ * The timestamp that gates one sender's batched round.
+ *
+ * A sender's own timer always wins. The campaign-level `nextBatchAt` is a read-only fallback for
+ * campaigns created before per-account timers existed, so deployment does not accidentally send an
+ * early extra round.
+ */
+export function senderBatchAt(camp: BatchGateCampaign, sender: BatchGateSender): number | undefined {
+  if (!camp.eventBatchSize) return undefined;
+  return sender.nextBatchAt ?? camp.nextBatchAt;
+}
+
+export function senderBatchDue(camp: BatchGateCampaign, sender: BatchGateSender, now: number): boolean {
+  const at = senderBatchAt(camp, sender);
+  return at === undefined || at <= now;
+}
+
 /** Random pacing between batches: [minDelay, 1.5 × minDelay], never above 15 minutes. */
 export function jitterDelay(minDelayMs: number | undefined, rand: () => number = Math.random): number {
   const base = Math.max(0, minDelayMs ?? 0);

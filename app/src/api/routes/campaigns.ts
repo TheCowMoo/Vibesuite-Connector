@@ -29,7 +29,10 @@ import {
 import { sendCampaignBatch, sendCampaignTestCopy, startCampaign, endCampaign } from '../../domain/campaignDispatch';
 import { campaignVariants, mirrorPrimaryVariant } from '../../domain/campaignVariants';
 import { getSenderProfile } from '../../domain/senderStore';
+import { dailyCapFor } from '../../domain/senderLoad';
 import { getList } from '../../domain/listStore';
+import { getSession } from '../../domain/sessionStore';
+import { getConnection } from '../../domain/connectionStore';
 import { getInvitedEmails } from '../../domain/inviteStore';
 import { buildAudience } from '../../domain/audience';
 import { collectCampaignStats } from '../../domain/campaignStatsCollect';
@@ -37,11 +40,14 @@ import { collectCampaignVerification } from '../../domain/campaignVerification';
 import { clearCampaignVerification } from '../../domain/listVerificationStore';
 import { collectCampaignCrm } from '../../domain/campaignCrmCollect';
 import { buildCampaignCrmTable } from '../../domain/campaignCrmExport';
-import type { CampaignCrmQuery } from '../../domain/campaignCrm';
+import { CRM_RSVP_FILTERS, type CampaignCrmQuery } from '../../domain/campaignCrm';
 import { defaultCampaignCrmNote, normalizeFollowUp, normalizeNote } from '../../domain/campaignNotes';
 import { deleteCampaignCrmNote, saveCampaignCrmNote } from '../../domain/campaignNotesStore';
 import { toCsv } from '../../domain/statsExport';
-import { getAuthUser, requireRole } from '../middleware/requireAuth';
+import { getAuthUser, getRequestWorkspace, requireRole } from '../middleware/requireAuth';
+import { requireWorkspaceFeature } from '../middleware/workspacePlan';
+import { getWorkspace } from '../../domain/workspaceStore';
+import { bumpWorkspaceUsage } from '../../domain/workspaceStore';
 import { sanitizeDescription } from '../../lib/richText';
 import { getAiSettings } from '../../domain/aiSettings';
 import { getAllKnowledge } from '../../domain/knowledgeStore';
@@ -82,6 +88,20 @@ function sanitizeCampaignCopy<
   } as T;
 }
 
+/** A campaign may only point at records in its own workspace. */
+async function campaignReferenceError(camp: Pick<Campaign, 'listId' | 'senders' | 'sessionId'>): Promise<string | undefined> {
+  if (!(await getList(camp.listId))) return 'that contact list is not available in this workspace';
+  for (const sender of camp.senders) {
+    if (!(await getConnection(sender.connectionId))) {
+      return 'one of the selected sending accounts is not available in this workspace';
+    }
+  }
+  if (camp.sessionId && !(await getSession(camp.sessionId))) {
+    return 'that call is not available in this workspace';
+  }
+  return undefined;
+}
+
 async function withStats(camp: Campaign): Promise<Record<string, unknown>> {
   const [counts, queues, counters] = await Promise.all([
     countRecipients(camp.id),
@@ -98,9 +118,30 @@ async function withStats(camp: Campaign): Promise<Record<string, unknown>> {
     queued: queues[i],
     sent: counters[i].sent,
     failed: counters[i].failed,
+    lastBatchAt: s.lastBatchAt,
+    nextBatchAt: s.nextBatchAt,
   }));
 
-  return { ...camp, counts, perSender };
+  // The card is a campaign-wide summary. Show a next-round chip only when every account with queued
+  // work is actually waiting; if any account is due now, there is no campaign-wide wait to show.
+  const now = Date.now();
+  const effectiveNext = (s: Campaign['senders'][number]): number | undefined =>
+    camp.eventBatchSize ? (s.nextBatchAt ?? camp.nextBatchAt) : undefined;
+  const dueQueued = camp.senders.some((s, i) => {
+    if (!s.enabled || queues[i] <= 0) return false;
+    const at = effectiveNext(s);
+    return at === undefined || at <= now;
+  });
+  const upcoming = camp.senders
+    .map((sender, i) => ({ sender, queued: queues[i] }))
+    .filter(({ sender, queued }) => sender.enabled && queued > 0)
+    .map(({ sender }) => effectiveNext(sender))
+    .filter((at): at is number => typeof at === 'number' && at > now);
+  const nextBatchAt = camp.eventBatchSize && (camp.status === 'active' || camp.status === 'paused') && !dueQueued && upcoming.length
+    ? Math.min(...upcoming)
+    : undefined;
+
+  return { ...camp, counts, perSender, nextBatchAt };
 }
 
 async function refreshed(id: string): Promise<Record<string, unknown> | null> {
@@ -122,7 +163,7 @@ function sendByError(c: { sendByAt?: number; scheduledStartAt?: number }, now: n
   return stopTimeError(c, now);
 }
 
-const CRM_RSVP_FILTERS = new Set(['accepted', 'declined', 'tentative', 'no_reply', 'none']);
+const CRM_RSVP_FILTER_SET = new Set<string>(CRM_RSVP_FILTERS);
 const CRM_ZOOM_FILTERS = new Set(['attended', 'partial', 'didnt_join', 'walk_in', 'not_tracked', 'not_invited']);
 const CRM_SEND_FILTERS = new Set(['sent', 'pending', 'failed', 'walk_in']);
 const CRM_FOLLOW_UP_FILTERS = new Set(['none', 'todo', 'contacted', 'done']);
@@ -134,10 +175,27 @@ function crmString(value: unknown, max = 300): string | undefined {
   return trimmed ? trimmed.slice(0, max) : undefined;
 }
 
+/**
+ * Reply is the one multi-select CRM filter: accept `rsvp=accepted,tentative` and repeated
+ * `rsvp=...` parameters, keep known statuses only, and store one canonical comma-separated list.
+ */
+function crmRsvpFilter(value: unknown): string | undefined {
+  const raw = Array.isArray(value) ? value : [value];
+  const out = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    for (const part of item.split(',')) {
+      const token = part.trim();
+      if (CRM_RSVP_FILTER_SET.has(token)) out.add(token);
+    }
+  }
+  return out.size ? Array.from(out).join(',') : undefined;
+}
+
 function parseCampaignCrmQuery(raw: unknown): CampaignCrmQuery {
   const q = (raw || {}) as Record<string, unknown>;
   const text = crmString(q.q, 200);
-  const rsvp = crmString(q.rsvp, 30);
+  const rsvp = crmRsvpFilter(q.rsvp);
   const zoom = crmString(q.zoom, 30);
   const send = crmString(q.send, 30);
   const followUp = crmString(q.followUp, 30);
@@ -149,7 +207,7 @@ function parseCampaignCrmQuery(raw: unknown): CampaignCrmQuery {
 
   return {
     ...(text ? { q: text } : {}),
-    ...(rsvp && CRM_RSVP_FILTERS.has(rsvp) ? { rsvp } : {}),
+    ...(rsvp ? { rsvp } : {}),
     ...(zoom && CRM_ZOOM_FILTERS.has(zoom) ? { zoom } : {}),
     ...(send && CRM_SEND_FILTERS.has(send) ? { send } : {}),
     ...(followUp && CRM_FOLLOW_UP_FILTERS.has(followUp) ? { followUp } : {}),
@@ -314,6 +372,12 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
 
     const plan = planSchedule({ total, senders, startDate, allocation });
     const byDeadline = camp.sendByAt !== undefined ? invitedByDeadline(plan, camp.sendByAt) : null;
+    const senderCaps = senders.map((s) => ({
+      connectionId: s.connectionId,
+      dailyCap: s.profile.dailyCap,
+      capToday: dailyCapFor(s.profile, todayISO()),
+      mode: s.profile.mode,
+    }));
     return {
       total,
       startDate,
@@ -325,6 +389,7 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
       allocation,
       percents: sharePercents(camp.senders),
       spread: distributionMode(camp.senders),
+      senderCaps,
     };
   });
 
@@ -395,6 +460,12 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
 
     const stopBy = Number(b.stopBy);
     const byDeadline = Number.isFinite(stopBy) ? invitedByDeadline(plan, stopBy) : null;
+    const senderCaps = senders.map((s) => ({
+      connectionId: s.connectionId,
+      dailyCap: s.profile.dailyCap,
+      capToday: dailyCapFor(s.profile, todayISO()),
+      mode: s.profile.mode,
+    }));
 
     return {
       total,
@@ -407,6 +478,7 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
       percents: sharePercents(requested),
       spread: distributionMode(requested),
       alreadyInvited: audience.alreadyInvited.length,
+      senderCaps,
     };
   });
 
@@ -454,8 +526,14 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
       reply.code(400).send({ error: stopProblem });
       return;
     }
+    const referenceError = await campaignReferenceError(data);
+    if (referenceError) {
+      reply.code(400).send({ error: referenceError });
+      return;
+    }
 
     const camp = await createCampaign(data);
+    if (camp.workspaceId) await bumpWorkspaceUsage(camp.workspaceId, 'campaignsCreated');
     if (camp.zoomUserId) {
       // Also stamps the linked session, so attendance sync knows whose Zoom to read.
       await applyCampaignZoomHost({ campaign: camp, zoomUserId: camp.zoomUserId, previousZoomUserId: undefined });
@@ -475,14 +553,44 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
 
-    const merged = { ...camp, ...(req.body as Record<string, unknown>), id: camp.id, createdAt: camp.createdAt };
+    const body = (req.body || {}) as Record<string, unknown>;
+    const clearBatching = body.eventBatchSize === null;
+    const resetBatchTimers = body.resetBatchTimers === true;
+    const merged = { ...camp, ...body, id: camp.id, createdAt: camp.createdAt } as Record<string, unknown>;
+    if (clearBatching) {
+      // `null` is the explicit "turn batching off" signal. Delete the optional fields before the
+      // schema sees them, because Zod optional numbers reject null rather than treating it as absent.
+      delete merged.eventBatchSize;
+      delete merged.batchDelayMinutes;
+      delete merged.batchSizeMode;
+      delete merged.nextBatchAt;
+      delete merged.lastBatchAt;
+      if (Array.isArray(merged.senders)) {
+        merged.senders = (merged.senders as Array<Record<string, unknown>>).map((sender) => {
+          const copy = { ...sender };
+          delete copy.lastBatchAt;
+          delete copy.nextBatchAt;
+          return copy;
+        });
+      }
+    } else {
+      if (resetBatchTimers && Array.isArray(merged.senders)) {
+        merged.senders = (merged.senders as Array<Record<string, unknown>>).map((sender) => {
+          const copy = { ...sender };
+          delete copy.lastBatchAt;
+          delete copy.nextBatchAt;
+          return copy;
+        });
+      }
+      if (body.batchDelayMinutes === null) delete merged.batchDelayMinutes;
+      if (body.batchSizeMode === null) delete merged.batchSizeMode;
+    }
     const parsed = CampaignSchema.safeParse(merged);
     if (!parsed.success) {
       reply.code(400).send({ error: 'invalid campaign', details: parsed.error.flatten().fieldErrors });
       return;
     }
 
-    const body = (req.body || {}) as Record<string, unknown>;
     if ('copyVariants' in body && camp.startedAt) {
       reply.code(400).send({ error: 'copy variants are frozen once sending has started' });
       return;
@@ -498,8 +606,26 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
       }
     }
 
-    const next = sanitizeCampaignCopy(mirrorPrimaryVariant(parsed.data));
+    const next = (() => {
+      const previous = new Map(camp.senders.map((s) => [s.connectionId, s]));
+      const senders = parsed.data.senders.map((sender) => {
+        const before = previous.get(sender.connectionId);
+        return before && !clearBatching && !resetBatchTimers
+          ? {
+              ...sender,
+              lastBatchAt: sender.lastBatchAt ?? before.lastBatchAt,
+              nextBatchAt: sender.nextBatchAt ?? before.nextBatchAt,
+            }
+          : sender;
+      });
+      return sanitizeCampaignCopy(mirrorPrimaryVariant({ ...parsed.data, senders }));
+    })();
     next.distribution = { mode: distributionMode(next.senders) };
+    const referenceError = await campaignReferenceError(next);
+    if (referenceError) {
+      reply.code(400).send({ error: referenceError });
+      return;
+    }
     await saveCampaign(next);
     if ('zoomUserId' in body) {
       await applyCampaignZoomHost({
@@ -558,6 +684,7 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
    * copy modal and presses Save copy. That keeps the human in the loop and reuses the PATCH guard.
    */
   app.post('/api/campaigns/:id/copy-suggestions', guard, async (req, reply) => {
+    if (!(await requireWorkspaceFeature(req, reply, 'ai'))) return;
     const id = (req.params as { id: string }).id;
     const camp = await getCampaign(id);
     if (!camp) {
@@ -676,6 +803,18 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/campaigns/:id/start', guard, async (req, reply) => {
     const id = (req.params as { id: string }).id;
     try {
+      const workspace = await getWorkspace(getRequestWorkspace(req).workspaceId);
+      if (!workspace) {
+        reply.code(404).send({ error: 'workspace not found' });
+        return;
+      }
+      const active = (await listCampaigns()).filter((campaign) => campaign.status === 'active');
+      if (active.length >= workspace.plan.limits.maxActiveCampaigns) {
+        reply.code(403).send({
+          error: `This workspace can run ${workspace.plan.limits.maxActiveCampaigns} active campaigns on the ${workspace.plan.tier} plan.`,
+        });
+        return;
+      }
       const res = await startCampaign(id);
       return { ok: true, ...res, campaign: await refreshed(id) };
     } catch (err) {

@@ -270,6 +270,26 @@ describe('CRM filters and pagination', () => {
     expect(filterCampaignCrmRows(rows, { variant: 'A' })).toHaveLength(3);
   });
 
+  it('matches any selected reply and keeps Not sent separate from No reply', () => {
+    expect(filterCampaignCrmRows(rows, { rsvp: 'accepted,tentative' })).toHaveLength(2);
+    expect(filterCampaignCrmRows(rows, { rsvp: 'accepted,no_reply' })).toHaveLength(1);
+    expect(filterCampaignCrmRows(rows, { rsvp: 'accepted, tentative' })).toHaveLength(2);
+    expect(filterCampaignCrmRows(rows, { rsvp: 'accepted,accepted' })).toHaveLength(1);
+    expect(filterCampaignCrmRows(rows, { rsvp: 'none' })).toHaveLength(0);
+
+    const mixed = build({
+      recipients: [
+        rec('ada@example.com'),
+        rec('grace@example.com'),
+        rec('lin@example.com', { status: 'pending', eventId: undefined }),
+      ],
+      rsvp: { c1: { e1: { 'ada@example.com': 'needsAction', 'grace@example.com': 'declined' } } },
+    }).rows;
+    expect(filterCampaignCrmRows(mixed, { rsvp: 'no_reply' })).toHaveLength(1);
+    expect(filterCampaignCrmRows(mixed, { rsvp: 'none' })).toHaveLength(1);
+    expect(filterCampaignCrmRows(mixed, { rsvp: 'no_reply,none' })).toHaveLength(2);
+  });
+
   it('paginates and reports the filtered total', () => {
     const page = selectCampaignCrmRows(rows, { limit: 2, offset: 0, sort: 'rsvp' });
     expect(page.rows).toHaveLength(2);

@@ -7,6 +7,7 @@ import {
   publicAttendanceActions,
   type PublicAttendanceActionSnapshot,
 } from './attendanceActions';
+import { currentWorkspaceId, recordVisible, workspaceForWrite } from './workspaceContext';
 
 export type SessionStatus = 'pending' | 'synced' | 'failed';
 
@@ -63,6 +64,7 @@ export type PublicSessionRecord = Omit<SessionRecord, 'attendanceActions'> & {
 
 export interface SessionRecord {
   id: string;
+  workspaceId?: string;
   provider: VideoProvider;
   sessionType?: SessionType;
   externalId: string;
@@ -107,10 +109,18 @@ export interface SessionRecord {
 }
 
 export async function createSession(input: Omit<SessionRecord, 'id' | 'status' | 'createdAt'>): Promise<SessionRecord> {
-  const rec: SessionRecord = { ...input, id: randomUUID(), status: 'pending', createdAt: Date.now() };
+  const workspaceId = workspaceForWrite();
+  const rec: SessionRecord = {
+    ...input,
+    workspaceId,
+    id: randomUUID(),
+    status: 'pending',
+    createdAt: Date.now(),
+  };
   await redis
     .multi()
     .sadd(REDIS_KEYS.sessionsIndex(), rec.id)
+    .sadd(REDIS_KEYS.workspaceSessions(workspaceId), rec.id)
     .set(REDIS_KEYS.session(rec.id), JSON.stringify(rec))
     .exec();
   return rec;
@@ -120,14 +130,20 @@ export async function getSession(id: string): Promise<SessionRecord | null> {
   const raw = await redis.get(REDIS_KEYS.session(id));
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as SessionRecord;
+    const rec = JSON.parse(raw) as SessionRecord;
+    return recordVisible(rec.workspaceId) ? rec : null;
   } catch {
     return null;
   }
 }
 
 export async function saveSession(rec: SessionRecord): Promise<void> {
-  await redis.set(REDIS_KEYS.session(rec.id), JSON.stringify(rec));
+  if (!rec.workspaceId) rec.workspaceId = workspaceForWrite();
+  await redis
+    .multi()
+    .sadd(REDIS_KEYS.workspaceSessions(rec.workspaceId), rec.id)
+    .set(REDIS_KEYS.session(rec.id), JSON.stringify(rec))
+    .exec();
 }
 
 /** Browser-safe session: the encrypted call-report token never leaves the server. */
@@ -140,13 +156,20 @@ export function publicSession(session: SessionRecord): PublicSessionRecord {
 }
 
 export async function listSessions(): Promise<SessionRecord[]> {
-  const ids = await redis.smembers(REDIS_KEYS.sessionsIndex());
+  const workspaceId = currentWorkspaceId();
+  let ids = workspaceId
+    ? await redis.smembers(REDIS_KEYS.workspaceSessions(workspaceId))
+    : await redis.smembers(REDIS_KEYS.sessionsIndex());
+  if (workspaceId === 'default') {
+    ids = await redis.smembers(REDIS_KEYS.sessionsIndex());
+  }
   const recs = await Promise.all(
     ids.map(async (id) => {
       const raw = await redis.get(REDIS_KEYS.session(id));
       if (!raw) return null;
       try {
-        return JSON.parse(raw) as SessionRecord;
+        const rec = JSON.parse(raw) as SessionRecord;
+        return recordVisible(rec.workspaceId) ? rec : null;
       } catch {
         return null;
       }
@@ -156,10 +179,13 @@ export async function listSessions(): Promise<SessionRecord[]> {
 }
 
 export async function deleteSession(id: string): Promise<void> {
-  await redis
+  const rec = await getSession(id);
+  if (!rec) return;
+  const multi = redis
     .multi()
     .srem(REDIS_KEYS.sessionsIndex(), id)
     .del(REDIS_KEYS.session(id))
-    .del(REDIS_KEYS.attendance(id))
-    .exec();
+    .del(REDIS_KEYS.attendance(id));
+  if (rec.workspaceId) multi.srem(REDIS_KEYS.workspaceSessions(rec.workspaceId), id);
+  await multi.exec();
 }

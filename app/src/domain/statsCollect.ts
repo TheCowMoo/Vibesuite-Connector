@@ -3,6 +3,7 @@ import { collectCampaignStats } from './campaignStatsCollect';
 import { collectCampaignVerification } from './campaignVerification';
 import { getRecipients, listCampaigns } from './campaignStore';
 import { listSessions } from './sessionStore';
+import type { Campaign } from './campaign';
 import {
   buildStatsOverview,
   type OverviewCampaign,
@@ -17,9 +18,16 @@ import {
  * (for replies), so each campaign is read twice by two helpers that already exist for the campaign
  * detail view. Small installations pay a handful of Redis reads per load; keeping it simple beats a
  * second aggregation cache that could drift from the detail view.
+ *
+ * `campaignsOverride` lets the Advisor reuse the exact campaign list it labelled, so the period
+ * aggregate and its labels cannot refer to different snapshots.
  */
-export async function collectStatsOverview(days: number, now = Date.now()): Promise<StatsOverview> {
-  const campaigns = await listCampaigns();
+export async function collectStatsOverview(
+  days: number,
+  now = Date.now(),
+  campaignsOverride?: Campaign[],
+): Promise<StatsOverview> {
+  const campaigns = campaignsOverride ?? (await listCampaigns());
 
   const overviewCampaigns = await Promise.all(campaigns.map(async (camp): Promise<OverviewCampaign> => {
     const [stats, recipients, verification] = await Promise.all([

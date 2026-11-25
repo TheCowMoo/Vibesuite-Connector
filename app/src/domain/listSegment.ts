@@ -12,10 +12,10 @@
 export const SEGMENT_MAX_ROWS = 2000;
 export const SEGMENT_MAX_CHARS = 250_000;
 
-/** Hard cap for an uploaded list. Larger lists are split by the operator. */
-export const LIST_MAX_ROWS = 50_000;
-/** Matches the Fastify/Nginx request body limit. */
-export const LIST_MAX_CHARS = 25 * 1024 * 1024;
+/** Default hard cap for an uploaded list. Runtime routes pass the env values explicitly. */
+export const LIST_MAX_ROWS = 100_000;
+/** Default storage ceiling for assembled list content. Large uploads arrive in chunks. */
+export const LIST_MAX_CHARS = 100 * 1024 * 1024;
 /** Lists at or below this size use the immediate single-request path. */
 export const SEGMENT_SYNC_MAX_ROWS = SEGMENT_MAX_ROWS;
 
@@ -121,18 +121,23 @@ export function assertSegmentable(
 }
 
 /** Upload validation only checks size; a list with no emails is rejected when sorting starts. */
-export function assertListSize(rows: string[], contentLength: number): void {
+export function assertListSize(
+  rows: string[],
+  contentLength: number,
+  maxRows = LIST_MAX_ROWS,
+  maxChars = LIST_MAX_CHARS,
+): void {
   if (!rows.length) {
     throw new SegmentationInputError('This list has no rows.');
   }
-  if (rows.length > LIST_MAX_ROWS) {
+  if (rows.length > maxRows) {
     throw new SegmentationInputError(
-      `This list has ${rows.length} rows. The maximum is ${LIST_MAX_ROWS} rows; split the file into smaller lists.`,
+      `This list has ${rows.length} rows. The maximum is ${maxRows} rows; split the file into smaller lists.`,
     );
   }
-  if (contentLength > LIST_MAX_CHARS) {
+  if (contentLength > maxChars) {
     throw new SegmentationInputError(
-      `This list is too large (${contentLength} characters; limit ${LIST_MAX_CHARS}).`,
+      `This list is too large (${contentLength} characters; limit ${maxChars}).`,
     );
   }
 }

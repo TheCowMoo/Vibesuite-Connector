@@ -2,8 +2,7 @@ import axios from 'axios';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { env } from '../../config/env';
 import {
-  listAudit,
-  listUsers,
+  getUser,
   publicUser,
   type UserRecord,
   type UserRole,
@@ -13,13 +12,21 @@ import {
   createAdminPasswordReset,
   createTeamInvite,
   listTeamInvites,
-  removeUser,
   resendInvite,
   revokeInvite,
   revokeUserSessions,
-  setUserRole,
-  setUserStatus,
 } from '../../domain/auth';
+import {
+  addWorkspaceMember,
+  countWorkspaceOwners,
+  getWorkspace,
+  getWorkspaceMember,
+  listWorkspaceAudit,
+  listWorkspaceMembers,
+  removeWorkspaceMember,
+  setWorkspaceMemberStatus,
+} from '../../domain/workspaceStore';
+import { canAssignRole, canManageUser, roleDeniedMessage } from '../../domain/userRoles';
 import { getTeamSettings, saveTeamSettings, resolveInviteWebhookUrl } from '../../domain/teamSettings';
 import {
   getSystemEmailSettings,
@@ -31,9 +38,10 @@ import {
 } from '../../domain/systemEmailSettings';
 import { DEFAULT_INVITE_TEMPLATE, INVITE_PLACEHOLDERS, renderInviteEmail, validateInviteTemplate } from '../../domain/inviteEmail';
 import { sendSystemEmail } from '../../domain/systemEmail';
-import { getAuthUser, requireRole } from '../middleware/requireAuth';
+import { getAuthUser, getRequestWorkspace, requireRole } from '../middleware/requireAuth';
+import type { WorkspaceRole } from '../../domain/workspace';
 
-const ROLES: UserRole[] = ['owner', 'admin', 'member'];
+const ROLES: UserRole[] = ['owner', 'admin', 'member', 'viewer'];
 
 function describeErr(err: unknown): string {
   const e = err as { response?: { status?: number; data?: unknown }; message?: string };
@@ -49,7 +57,10 @@ function describeErr(err: unknown): string {
  */
 function actingUser(req: FastifyRequest): UserRecord | null {
   const user = getAuthUser(req);
-  if (user) return user;
+  if (user) {
+    const workspaceRole = getRequestWorkspace(req).role;
+    return { ...user, role: workspaceRole };
+  }
   if (env.AUTH_ENABLED) return null;
   return {
     id: 'system',
@@ -73,11 +84,25 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
       reply.code(401).send({ error: 'not authenticated' });
       return;
     }
-    const users = await listUsers();
-    const invites = await listTeamInvites(baseUrl(), actor.role);
+    const workspaceId = getRequestWorkspace(req).workspaceId;
+    const members = await listWorkspaceMembers(workspaceId);
+    const users = (
+      await Promise.all(
+        members.map(async (member) => {
+          const user = await getUser(member.userId);
+          if (!user) return null;
+          return {
+            ...publicUser(user),
+            role: member.role,
+            status: member.status === 'active' ? user.status : ('disabled' as const),
+          };
+        }),
+      )
+    ).filter((user): user is NonNullable<typeof user> => user !== null);
+    const invites = await listTeamInvites(baseUrl(), actor.role, workspaceId);
     const settings = await getTeamSettings();
     return {
-      users: users.map(publicUser),
+      users,
       invites: invites
         .filter((i) => !i.acceptedAt && i.expiresAt > Date.now())
         .map((i) => ({
@@ -90,7 +115,7 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
           inviteUrl: i.inviteUrl,
         })),
       settings: { inviteWebhookUrl: settings.inviteWebhookUrl || env.TEAM_INVITE_WEBHOOK_URL || '' },
-      audit: await listAudit(50),
+      audit: await listWorkspaceAudit(workspaceId, 50),
     };
   });
 
@@ -106,6 +131,18 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
     try {
+      const workspace = await getWorkspace(getRequestWorkspace(req).workspaceId);
+      if (!workspace) {
+        reply.code(404).send({ error: 'workspace not found' });
+        return;
+      }
+      const members = await listWorkspaceMembers(workspace.id);
+      if (members.length >= workspace.plan.limits.maxMembers) {
+        reply.code(403).send({
+          error: `This workspace can have ${workspace.plan.limits.maxMembers} members on the ${workspace.plan.tier} plan.`,
+        });
+        return;
+      }
       const out = await createTeamInvite({
         email: b.email,
         role: b.role,
@@ -113,11 +150,13 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
         invitedBy: actor.email,
         actorRole: actor.role,
         baseUrl: baseUrl(),
+        workspaceId: getRequestWorkspace(req).workspaceId,
       });
       return {
         ok: true,
         invite: { id: out.invite.id, email: out.invite.email, role: out.invite.role, expiresAt: out.invite.expiresAt },
         inviteUrl: out.inviteUrl,
+        addedExisting: !!out.addedExisting,
         webhook: out.webhook,
       };
     } catch (err) {
@@ -132,7 +171,12 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
     try {
-      const out = await resendInvite((req.params as { id: string }).id, baseUrl(), actor);
+      const out = await resendInvite(
+        (req.params as { id: string }).id,
+        baseUrl(),
+        actor,
+        getRequestWorkspace(req).workspaceId,
+      );
       if (!out) {
         reply.code(404).send({ error: 'invite not found' });
         return;
@@ -150,7 +194,11 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
     try {
-      const removed = await revokeInvite((req.params as { id: string }).id, actor);
+      const removed = await revokeInvite(
+        (req.params as { id: string }).id,
+        actor,
+        getRequestWorkspace(req).workspaceId,
+      );
       if (!removed) {
         reply.code(404).send({ error: 'invite not found' });
         return;
@@ -167,22 +215,48 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
       reply.code(401).send({ error: 'not authenticated' });
       return;
     }
+    const workspaceId = getRequestWorkspace(req).workspaceId;
     const id = (req.params as { id: string }).id;
     const b = req.body as { role?: UserRole; status?: UserStatus };
+    const target = await getWorkspaceMember(workspaceId, id);
+    if (!target) {
+      reply.code(404).send({ error: 'member not found' });
+      return;
+    }
+    if (id === actor.id) {
+      reply.code(400).send({ error: 'use the account menu to manage your own account' });
+      return;
+    }
+    if (!canManageUser(actor.role, target.role)) {
+      reply.code(403).send({ error: roleDeniedMessage(actor.role) });
+      return;
+    }
     try {
       if (b.role) {
         if (!ROLES.includes(b.role)) {
           reply.code(400).send({ error: 'invalid role' });
           return;
         }
-        await setUserRole(actor, id, b.role);
+        if (!canAssignRole(actor.role, b.role)) {
+          reply.code(403).send({ error: roleDeniedMessage(actor.role) });
+          return;
+        }
+        if (target.role === 'owner' && b.role !== 'owner' && (await countWorkspaceOwners(workspaceId)) <= 1) {
+          reply.code(400).send({ error: 'a workspace must keep at least one owner' });
+          return;
+        }
+        await addWorkspaceMember(workspaceId, id, b.role, actor.email);
       }
       if (b.status) {
         if (b.status !== 'active' && b.status !== 'disabled') {
           reply.code(400).send({ error: 'invalid status' });
           return;
         }
-        await setUserStatus(actor, id, b.status);
+        if (b.status === 'disabled' && target.role === 'owner' && (await countWorkspaceOwners(workspaceId)) <= 1) {
+          reply.code(400).send({ error: 'a workspace must keep at least one active owner' });
+          return;
+        }
+        await setWorkspaceMemberStatus(workspaceId, id, b.status);
       }
       return { ok: true };
     } catch (err) {
@@ -196,12 +270,27 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
       reply.code(401).send({ error: 'not authenticated' });
       return;
     }
-    try {
-      await removeUser(actor, (req.params as { id: string }).id);
-      return { ok: true };
-    } catch (err) {
-      reply.code(400).send({ error: (err as Error).message });
+    const workspaceId = getRequestWorkspace(req).workspaceId;
+    const id = (req.params as { id: string }).id;
+    const target = await getWorkspaceMember(workspaceId, id);
+    if (!target) {
+      reply.code(404).send({ error: 'member not found' });
+      return;
     }
+    if (id === actor.id) {
+      reply.code(400).send({ error: 'use the account menu to manage your own account' });
+      return;
+    }
+    if (!canManageUser(actor.role, target.role)) {
+      reply.code(403).send({ error: roleDeniedMessage(actor.role) });
+      return;
+    }
+    if (target.role === 'owner' && (await countWorkspaceOwners(workspaceId)) <= 1) {
+      reply.code(400).send({ error: 'a workspace must keep at least one owner' });
+      return;
+    }
+    await removeWorkspaceMember(workspaceId, id);
+    return { ok: true };
   });
 
   app.post('/api/team/users/:id/password-reset', guard, async (req, reply) => {
@@ -212,12 +301,20 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
     const b = (req.body || {}) as { sendEmail?: boolean };
+    const workspaceId = getRequestWorkspace(req).workspaceId;
+    const targetId = (req.params as { id: string }).id;
+    const target = await getWorkspaceMember(workspaceId, targetId);
+    if (!target) {
+      reply.code(404).send({ error: 'member not found' });
+      return;
+    }
     try {
       const out = await createAdminPasswordReset(
         actor,
-        (req.params as { id: string }).id,
+        targetId,
         baseUrl(),
         b.sendEmail !== false,
+        target.role,
       );
       return { ok: true, ...out };
     } catch (err) {
@@ -231,8 +328,15 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
       reply.code(401).send({ error: 'not authenticated' });
       return;
     }
+    const workspaceId = getRequestWorkspace(req).workspaceId;
+    const targetId = (req.params as { id: string }).id;
+    const target = await getWorkspaceMember(workspaceId, targetId);
+    if (!target) {
+      reply.code(404).send({ error: 'member not found' });
+      return;
+    }
     try {
-      await revokeUserSessions(actor, (req.params as { id: string }).id);
+      await revokeUserSessions(actor, targetId, target.role);
       return { ok: true };
     } catch (err) {
       reply.code(400).send({ error: (err as Error).message });

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { env } from '../../config/env';
 import { clearCookie, readCookie, setCookie } from '../../lib/cookies';
-import { publicUser } from '../../domain/authStore';
+import { publicUser, type UserRecord } from '../../domain/authStore';
 import {
   acceptInvite,
   changePassword,
@@ -14,13 +14,17 @@ import {
   resetPassword,
   resolveSession,
 } from '../../domain/auth';
-import { getAuthUser } from '../middleware/requireAuth';
+import { getAuthUser, getRequestWorkspace, WORKSPACE_COOKIE_NAME } from '../middleware/requireAuth';
+import { addWorkspaceMember, ensureDefaultWorkspace, ensureUserWorkspace, listUserWorkspaces } from '../../domain/workspaceStore';
+import type { WorkspaceSummary } from '../../domain/workspace';
 import { passwordProblem } from '../../domain/passwordPolicy';
 import { sha256 } from '../../lib/tokens';
 import {
   bumpPasswordResetAttempts,
+  findInviteByTokenHash,
   getPasswordResetAttempts,
 } from '../../domain/authStore';
+import { getWorkspace } from '../../domain/workspaceStore';
 import { logger } from '../../lib/logger';
 
 const PASSWORD_RESET_MAX_REQUESTS = 5;
@@ -34,14 +38,69 @@ function sessionCookieOpts(): { maxAgeSeconds: number; secure: boolean } {
   return { maxAgeSeconds: env.SESSION_TTL_DAYS * 86400, secure: cookieSecure() };
 }
 
+async function workspaceState(
+  user: UserRecord,
+  preferredWorkspaceId?: string,
+): Promise<{
+  user: ReturnType<typeof publicUser>;
+  role: string;
+  workspace: WorkspaceSummary | null;
+  workspaces: WorkspaceSummary[];
+}> {
+  await ensureUserWorkspace(user);
+  const workspaces = await listUserWorkspaces(user.id);
+  const workspace = workspaces.find((w) => w.id === preferredWorkspaceId) ?? workspaces[0] ?? null;
+  return {
+    user: publicUser(user),
+    role: workspace?.role ?? user.role,
+    workspace,
+    workspaces,
+  };
+}
+
+function setWorkspaceCookie(reply: Parameters<typeof setCookie>[0], workspaceId: string): void {
+  setCookie(reply, WORKSPACE_COOKIE_NAME, workspaceId, {
+    maxAgeSeconds: env.SESSION_TTL_DAYS * 86400,
+    secure: cookieSecure(),
+  });
+}
+
 export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/auth/me', async (req) => {
     const user = await resolveSession(readCookie(req, env.AUTH_COOKIE_NAME));
+    const workspaceContext = user
+      ? (req as unknown as { workspace?: { workspaceId: string } }).workspace
+      : undefined;
+    const state = user ? await workspaceState(user, workspaceContext?.workspaceId) : null;
     return {
       enabled: env.AUTH_ENABLED,
       authenticated: !!user,
-      user: user ? publicUser(user) : null,
+      user: state?.user ?? null,
+      workspace: state?.workspace ?? null,
+      workspaces: state?.workspaces ?? [],
+      role: state?.workspace?.role ?? null,
       needsSetup: await needsSetup(),
+    };
+  });
+
+  /** Public but token-gated: lets the invite page show the client's workspace branding. */
+  app.get('/api/auth/invite-info', async (req, reply) => {
+    const token = String((req.query as { token?: string }).token || '');
+    if (!token) {
+      reply.code(400).send({ error: 'token is required' });
+      return;
+    }
+    const invite = await findInviteByTokenHash(sha256(token));
+    if (!invite || invite.acceptedAt || invite.expiresAt < Date.now()) {
+      reply.code(404).send({ error: 'invite not found or expired' });
+      return;
+    }
+    const workspace = await getWorkspace(invite.workspaceId || 'default');
+    return {
+      email: invite.email,
+      workspace: workspace
+        ? { id: workspace.id, name: workspace.name, branding: workspace.branding }
+        : null,
     };
   });
 
@@ -57,12 +116,15 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
     setCookie(reply, env.AUTH_COOKIE_NAME, out.token, sessionCookieOpts());
-    return { ok: true, user: publicUser(out.user) };
+    const state = await workspaceState(out.user);
+    if (state.workspace) setWorkspaceCookie(reply, state.workspace.id);
+    return { ok: true, ...state };
   });
 
   app.post('/api/auth/logout', async (req, reply) => {
     await endSession(readCookie(req, env.AUTH_COOKIE_NAME));
     clearCookie(reply, env.AUTH_COOKIE_NAME, { secure: cookieSecure() });
+    clearCookie(reply, WORKSPACE_COOKIE_NAME, { secure: cookieSecure() });
     return { ok: true };
   });
 
@@ -82,9 +144,13 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
     const user = await createOwner({ email: b.email, name: b.name || b.email, password: b.password });
+    const workspace = await ensureDefaultWorkspace(user.id);
+    await addWorkspaceMember(workspace.id, user.id, 'owner', user.id);
     const { token } = await issueLogin(user.id);
     setCookie(reply, env.AUTH_COOKIE_NAME, token, sessionCookieOpts());
-    return { ok: true, user: publicUser(user) };
+    setWorkspaceCookie(reply, workspace.id);
+    const state = await workspaceState(user, workspace.id);
+    return { ok: true, ...state };
   });
 
   app.post('/api/auth/accept-invite', async (req, reply) => {
@@ -102,7 +168,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       const user = await acceptInvite(b.token, b.name || '', b.password);
       const { token } = await issueLogin(user.id);
       setCookie(reply, env.AUTH_COOKIE_NAME, token, sessionCookieOpts());
-      return { ok: true, user: publicUser(user) };
+      const state = await workspaceState(user);
+      if (state.workspace) setWorkspaceCookie(reply, state.workspace.id);
+      return { ok: true, ...state };
     } catch (err) {
       reply.code(400).send({ error: (err as Error).message });
     }
