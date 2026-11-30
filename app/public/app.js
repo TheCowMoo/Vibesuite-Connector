@@ -5010,6 +5010,8 @@
   var pendingWorkspaceDelete = null;
   var authMode = 'login';
   var inviteToken = null;
+  var signupToken = null;
+  var signupInfo = null;
   var resetToken = null;
   var teamData = null;
   var resetUserPasswordId = null;
@@ -5040,8 +5042,10 @@
     var pathname = window.location.pathname.replace(/\/+$/, '');
     var isResetPath = pathname === '/reset-password';
     var isForgotPath = pathname === '/forgot-password';
+    var isSignupPath = pathname === '/signup';
     resetToken = isResetPath ? params.get('token') : null;
-    inviteToken = isResetPath || isForgotPath ? null : params.get('token');
+    signupToken = isSignupPath ? params.get('token') : null;
+    inviteToken = isResetPath || isForgotPath || isSignupPath ? null : params.get('token');
     return api('/api/auth/me')
       .then(function (d) {
         authState = d;
@@ -5057,6 +5061,20 @@
         if (isForgotPath) {
           showAuthGate('forgot');
           return;
+        }
+        if (isSignupPath) {
+          if (!signupToken) {
+            showAuthGate('signup');
+            return;
+          }
+          return loadSignupInfo(signupToken)
+            .then(function () { showAuthGate('signup'); })
+            .catch(function (e) {
+              showAuthGate('signup');
+              var err = document.getElementById('authError');
+              err.textContent = e.message || 'This signup link is invalid or has expired.';
+              err.hidden = false;
+            });
         }
         if (d.needsSetup) return showAuthGate('setup');
         if (inviteToken) {
@@ -5107,10 +5125,16 @@
   function applyWorkspaceBranding(workspace) {
     var branding = (workspace && workspace.branding) || {};
     var logo = branding.logoUrl || '/static/logo.png';
+    var alt = workspace ? workspace.name : 'Vibesuite';
     var image = document.querySelector('.brand__logo');
     if (image) {
       image.src = logo;
-      image.alt = workspace ? workspace.name : 'Vibesuite';
+      image.alt = alt;
+    }
+    var authLogo = document.querySelector('.auth-logo');
+    if (authLogo) {
+      authLogo.src = logo;
+      authLogo.alt = alt;
     }
     document.title = workspace ? workspace.name + ' — Control Panel' : 'Vibesuite — Control Panel';
     var accent = String(branding.accentColor || '');
@@ -5127,6 +5151,23 @@
         if (d.workspace) applyWorkspaceBranding({ name: d.workspace.name, branding: d.workspace.branding });
       })
       .catch(function () { /* branding is optional */ });
+  }
+
+  /**
+   * Read-only validation of a signup link. This call never consumes the token, so link scanners and
+   * refreshes cannot burn the invitation before the person submits the form.
+   */
+  function loadSignupInfo(token) {
+    return api('/api/auth/signup-info?token=' + encodeURIComponent(token))
+      .then(function (d) {
+        signupInfo = d;
+        if (d.workspace) applyWorkspaceBranding({ name: d.workspace.name, branding: d.workspace.branding });
+        return d;
+      })
+      .catch(function (e) {
+        signupInfo = null;
+        throw e;
+      });
   }
 
   function renderWorkspaceChrome() {
@@ -5269,32 +5310,68 @@
     }
     var form = document.getElementById('authForm');
     form.reset();
+    form.hidden = false;
 
     var reset = mode === 'reset';
     var forgot = mode === 'forgot';
-    var needsName = mode === 'setup' || mode === 'invite';
+    var signup = mode === 'signup';
+    var needsName = mode === 'setup' || mode === 'invite' || signup;
     var needsEmail = mode !== 'invite' && !reset;
     var needsPassword = !forgot;
-    var needsConfirm = mode === 'setup' || mode === 'invite' || reset;
+    var needsConfirm = mode === 'setup' || mode === 'invite' || reset || signup;
 
     document.getElementById('authNameWrap').hidden = !needsName;
     document.getElementById('authEmailWrap').hidden = !needsEmail;
     document.getElementById('authPasswordWrap').hidden = !needsPassword;
     document.getElementById('authConfirmWrap').hidden = !needsConfirm;
     document.getElementById('authForgotLink').hidden = mode !== 'login';
-    document.getElementById('authBackLink').hidden = mode !== 'forgot' && mode !== 'reset';
+    document.getElementById('authBackLink').hidden = mode !== 'forgot' && mode !== 'reset' && !signup;
+
+    var emailInput = form.querySelector('[name="email"]');
+    var nameInput = form.querySelector('[name="name"]');
+    var confirmInput = form.querySelector('[name="confirmPassword"]');
+    emailInput.readOnly = signup;
+    if (signup) {
+      emailInput.value = signupInfo ? signupInfo.email : '';
+      emailInput.setAttribute('aria-readonly', 'true');
+      if (nameInput) nameInput.value = (signupInfo && signupInfo.name) || '';
+    } else {
+      emailInput.removeAttribute('aria-readonly');
+    }
+
+    var emailHint = document.getElementById('authEmailHint');
+    emailHint.hidden = !signup;
+    emailHint.textContent = signup ? 'This address is fixed by your signup link.' : '';
+
+    var passwordHint = document.getElementById('authPasswordHint');
+    passwordHint.hidden = !signup;
+    passwordHint.textContent = signup
+      ? 'At least 12 characters. It cannot be your name or email.'
+      : '';
+
+    var toggle = document.getElementById('authTogglePassword');
+    toggle.hidden = !signup;
+    toggle.textContent = 'Show passwords';
 
     var titles = {
       login: 'Sign in',
       setup: 'Create your owner account',
       invite: 'Accept your invite',
+      signup: 'Create your account',
       forgot: 'Reset your password',
       reset: 'Set a new password'
     };
+    var signupExpiry = signupInfo && signupInfo.expiresAt
+      ? new Date(signupInfo.expiresAt).toLocaleString()
+      : '';
     var subs = {
       login: 'Welcome back.',
       setup: 'First-run setup — this disappears once an account exists.',
       invite: 'Set a password to join the team.',
+      signup: signupInfo && signupInfo.workspace
+        ? 'Set a password to finish creating your ' + signupInfo.workspace.name +
+          ' account. This link works once' + (signupExpiry ? ' and expires ' + signupExpiry : '') + '.'
+        : 'This signup link is invalid or has expired.',
       forgot: 'Enter your account email and we will send a reset link if email delivery is configured.',
       reset: 'Choose a new password. This link works once.'
     };
@@ -5304,11 +5381,28 @@
       mode === 'login' ? 'Sign in' :
       mode === 'setup' ? 'Create account' :
       mode === 'invite' ? 'Join team' :
+      mode === 'signup' ? 'Create account' :
       mode === 'forgot' ? 'Send reset link' : 'Set new password';
 
     var password = form.querySelector('[name="password"]');
     password.setAttribute('autocomplete', mode === 'login' ? 'current-password' : 'new-password');
     password.setAttribute('placeholder', mode === 'login' ? '' : 'At least 12 characters');
+    password.type = 'password';
+    if (confirmInput) confirmInput.type = 'password';
+
+    var invalidSignup = signup && !signupInfo;
+    if (invalidSignup) {
+      form.hidden = true;
+      document.getElementById('authSubmit').hidden = true;
+      toggle.hidden = true;
+      var err = document.getElementById('authError');
+      err.textContent = signupToken
+        ? 'This signup link is invalid or has expired.'
+        : 'This signup link is incomplete. Ask for a new one.';
+      err.hidden = false;
+    } else {
+      document.getElementById('authSubmit').hidden = false;
+    }
   }
 
   function submitAuth() {
@@ -5376,6 +5470,60 @@
           resetToken = null;
           toast('Password updated — please sign in', 'success');
           showAuthGate('login');
+        })
+        .catch(function (e) {
+          errEl.textContent = e.message;
+          errEl.hidden = false;
+        });
+      return;
+    }
+
+    if (authMode === 'signup') {
+      if (!signupToken || !signupInfo) {
+        errEl.textContent = 'This signup link is invalid or has expired.';
+        errEl.hidden = false;
+        return;
+      }
+      if (!name) {
+        errEl.textContent = 'Enter your name.';
+        errEl.hidden = false;
+        return;
+      }
+      if (password.length < 12) {
+        errEl.textContent = 'Password must be at least 12 characters.';
+        errEl.hidden = false;
+        return;
+      }
+      if (password !== confirmPassword) {
+        errEl.textContent = 'The two passwords do not match.';
+        errEl.hidden = false;
+        return;
+      }
+      withBusy(document.getElementById('authSubmit'), api('/api/auth/accept-signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: signupToken,
+          name: name,
+          password: password,
+          confirmPassword: confirmPassword
+        })
+      }))
+        .then(function (r) {
+          authState = {
+            enabled: !!authState.enabled,
+            authenticated: true,
+            user: r.user,
+            role: r.role,
+            workspace: r.workspace || null,
+            workspaces: r.workspaces || [],
+            needsSetup: false
+          };
+          history.replaceState(null, '', '/');
+          signupToken = null;
+          signupInfo = null;
+          toast('Welcome, ' + (r.user.name || r.user.email), 'success');
+          startPanel();
         })
         .catch(function (e) {
           errEl.textContent = e.message;
@@ -5925,8 +6073,20 @@
     submitAuth();
   });
   document.getElementById('authForgotLink').addEventListener('click', function () { showAuthGate('forgot'); });
+  document.getElementById('authTogglePassword').addEventListener('click', function () {
+    var form = document.getElementById('authForm');
+    var fields = ['password', 'confirmPassword']
+      .map(function (name) { return form.querySelector('[name="' + name + '"]'); })
+      .filter(Boolean);
+    if (!fields.length) return;
+    var show = fields[0].type === 'password';
+    fields.forEach(function (field) { field.type = show ? 'text' : 'password'; });
+    this.textContent = show ? 'Hide passwords' : 'Show passwords';
+  });
   document.getElementById('authBackLink').addEventListener('click', function () {
     history.replaceState(null, '', '/');
+    signupToken = null;
+    signupInfo = null;
     showAuthGate('login');
   });
 

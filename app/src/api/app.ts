@@ -3,6 +3,7 @@ import path from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { webhookRoutes } from './routes/webhook';
+import { signupRoutes } from './routes/signups';
 import { healthRoutes } from './routes/health';
 import { metricsRoutes } from './routes/metrics';
 import { connectionRoutes } from './routes/connections';
@@ -45,14 +46,16 @@ export function buildApp(): FastifyInstance {
   const serveSpa = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
     const html = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
     reply.header('Content-Type', 'text/html; charset=utf-8');
-    // Reset URLs carry a token in the query string; keep it out of Referer headers and caches.
-    if (req.url.split('?')[0] === '/reset-password') {
+    // Token-bearing pages must never leak the token through Referer or a shared cache.
+    const pathname = req.url.split('?')[0];
+    if (pathname === '/reset-password' || pathname === '/signup' || pathname === '/invite') {
       reply.header('Referrer-Policy', 'no-referrer').header('Cache-Control', 'no-store');
     }
     reply.send(html);
   };
   app.get('/', serveSpa);
   app.get('/invite', serveSpa);
+  app.get('/signup', serveSpa);
   app.get('/forgot-password', serveSpa);
   app.get('/reset-password', serveSpa);
 
@@ -76,6 +79,7 @@ export function buildApp(): FastifyInstance {
   void app.register(healthRoutes);
   void app.register(metricsRoutes);
   void app.register(webhookRoutes);
+  void app.register(signupRoutes);
   void app.register(connectionRoutes);
   void app.register(oauthRoutes);
 

@@ -10,6 +10,7 @@ const PUBLIC_EXACT = new Set([
   '/',
   '/login',
   '/invite',
+  '/signup',
   '/forgot-password',
   '/reset-password',
   '/favicon.ico',
@@ -22,8 +23,11 @@ const PUBLIC_EXACT = new Set([
   '/api/auth/logout',
   '/api/auth/setup',
   '/api/auth/accept-invite',
+  '/api/auth/signup-info',
+  '/api/auth/accept-signup',
   '/api/auth/forgot-password',
   '/api/auth/reset-password',
+  '/webhooks/signup',
 ]);
 
 const PUBLIC_PREFIXES = ['/static/', '/webhooks/google/calendar'];

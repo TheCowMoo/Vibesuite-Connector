@@ -134,6 +134,13 @@ describe('workspace purge', () => {
     mem.seed(REDIS_KEYS.authInvite('ti1'), JSON.stringify({ id: 'ti1', workspaceId: 'ws-a' }));
     mem.seed(REDIS_KEYS.authInvite('ti2'), JSON.stringify({ id: 'ti2', workspaceId: 'ws-b' }));
 
+    mem.seedSet(REDIS_KEYS.workspaceSignups('ws-a'), ['su1']);
+    mem.seed(REDIS_KEYS.authSignup('su1'), JSON.stringify({
+      id: 'su1', workspaceId: 'ws-a', emailLower: 'a@x.com', tokenHash: 'sh1',
+    }));
+    mem.seed(REDIS_KEYS.authSignupToken('sh1'), 'su1');
+    mem.seed(REDIS_KEYS.authSignupByEmail('a@x.com'), 'su1');
+
     mem.seedSet(REDIS_KEYS.workspaceKnowledgeIndex('ws-a'), ['k1']);
     mem.seed(REDIS_KEYS.knowledgeDoc('k1'), JSON.stringify({ id: 'k1', workspaceId: 'ws-a' }));
     mem.seedSet(REDIS_KEYS.workspaceZoomAccounts('ws-a'), ['z1']);
@@ -156,6 +163,7 @@ describe('workspace purge', () => {
       zoomAccounts: 1,
       members: 1,
       teamInvites: 1,
+      signups: 1,
     });
 
     expect(mem.exists(REDIS_KEYS.workspace('ws-a'))).toBe(false);
@@ -167,6 +175,9 @@ describe('workspace purge', () => {
     expect(mem.exists(REDIS_KEYS.authInvite('ti1'))).toBe(false);
     expect(mem.exists(REDIS_KEYS.authInvite('ti2'))).toBe(true);
     expect(mem.members(REDIS_KEYS.authInvites())).toEqual(['ti2']);
+    expect(mem.exists(REDIS_KEYS.authSignup('su1'))).toBe(false);
+    expect(mem.exists(REDIS_KEYS.authSignupToken('sh1'))).toBe(false);
+    expect(mem.exists(REDIS_KEYS.authSignupByEmail('a@x.com'))).toBe(false);
 
     expect(mem.exists(REDIS_KEYS.workspace('ws-b'))).toBe(true);
     expect(mem.exists(REDIS_KEYS.connection('c2'))).toBe(true);

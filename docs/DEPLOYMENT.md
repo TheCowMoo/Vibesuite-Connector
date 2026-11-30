@@ -396,6 +396,70 @@ hidden button.
 - Optionally set a **GHL inbound webhook URL** in **Team → Invite delivery** (or `TEAM_INVITE_WEBHOOK_URL`); every invite is also POSTed there so GHL sends the email. Use **Send test** first.
 - The webhook payload includes `email`, `name`, `role`, `inviteUrl`, `invitedBy`, `expiresAt`, `subject`.
 
+### Webhook-issued signup links
+
+External systems can ask the app to create a **one-time signup link** and return it:
+
+```bash
+curl -X POST https://connect.vibesuite.io/webhooks/signup \
+  -H "Content-Type: application/json" \
+  -H "X-Vibesuite-Secret: $SIGNUP_WEBHOOK_SECRET" \
+  -d '{
+    "email": "jane@example.com",
+    "name": "Jane Doe",
+    "workspaceId": "…",
+    "role": "viewer",
+    "eventId": "ghl-contact-123-updated"
+  }'
+```
+
+```json
+{
+  "ok": true,
+  "signup": {
+    "id": "…",
+    "email": "jane@example.com",
+    "workspaceId": "…",
+    "role": "viewer",
+    "status": "pending",
+    "expiresAt": "2026-12-03T14:30:00.000Z"
+  },
+  "signupUrl": "https://connect.vibesuite.io/signup?token=…"
+}
+```
+
+The caller sends that link through its own workflow. **No email is sent by default.**
+
+- `SIGNUP_WEBHOOK_SECRET` must be set in `.env`; leaving it blank keeps the endpoint closed (`503`).
+  The secret can also be sent as `Authorization: Bearer <secret>`. For a workflow tool that cannot
+  set headers, append `?key=<secret>` to the URL — but prefer the header, because query strings are
+  more likely to be captured in access logs.
+- `workspaceId` is preferred. `workspaceSlug` is accepted as an alternative.
+- `role` is limited to `viewer` (default) or `member`. A webhook can never create an owner/admin.
+- The link is a 32-byte bearer token. Its SHA-256 is stored for lookup, and the token itself is sealed
+  with `CREDENTIALS_ENCRYPTION_KEY` so a repeated event can return the same link. Set the key in
+  production; without it the token is stored as-is. It expires after `SIGNUP_TTL_HOURS` (default 72),
+  is tied to the payload email, and is consumed by the **first successful submit**. Opening or
+  refreshing the form does not consume it, and a repeat visit reports that the link was already used
+  (or has expired) rather than silently creating another account.
+- Only one pending link exists per email. Issuing a new one revokes the previous link immediately.
+- Existing accounts, active workspace members and a full workspace plan are rejected with `409`/`403`.
+  The signup webhook only creates **new** accounts; add an existing user to another workspace through
+  **Team → Invite member**, which links the existing login instead of creating a second account.
+- **Link-return is the default.** Pass `"sendEmail": true` to also send the link through the target
+  workspace's **System email**; the response still includes `signupUrl`. When `sendEmail` is true the
+  response also includes `delivery` so the caller can see whether the extra email succeeded.
+- `eventId` (or an `Idempotency-Key` header) makes retries safe: a repeated event returns the same live
+  `signupUrl` while the link is still pending. Once it is accepted, revoked or expired, the duplicate
+  response has no URL and `"retryable": true`; reissue with a **new** eventId if another link is needed.
+- Rate limits: 3 links per email per 15 minutes and 500 per workspace per hour.
+- Treat `signupUrl` as a credential. It is returned only to the secret-authenticated webhook caller,
+  sealed at rest in Redis, and never written to audit logs or exposed by public endpoints.
+
+The signup page is `/signup?token=…`. It asks for name, the fixed email, password and confirmation;
+the server re-checks the 12-character policy and the confirmation match. On success the user is signed
+in to the target workspace.
+
 ### Password resets
 
 - **Forgot password?** is available on the sign-in screen at `/forgot-password`. The response is always
@@ -418,7 +482,7 @@ PASSWORD_RESET_TTL_MINUTES=30
 ### Notes
 
 - Sessions live in Redis (`auth:session:*`) and are issued as an httpOnly `SameSite=Lax` cookie; only the token's SHA-256 is stored.
-- `/webhooks/google/calendar` and `/oauth/**` **must remain public** — they are allowlisted in `app/src/lib/authPaths.ts`. If RSVP sync breaks right after enabling auth, check that first.
+- `/webhooks/google/calendar`, `/webhooks/signup`, `/signup`, `/api/auth/signup-info`, `/api/auth/accept-signup` and `/oauth/**` **must remain public** — they are allowlisted in `app/src/lib/authPaths.ts`. If RSVP sync or webhook-issued signups break right after enabling auth, check that first.
 - Login attempts are rate-limited (10 per 15 min per email+IP); forgot-password requests are limited to
   5 per 15 min per email+IP, and reset attempts to 10 per 15 min per token.
 - With `AUTH_ENABLED=false` every route behaves exactly as before.

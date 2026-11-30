@@ -12,6 +12,7 @@ import { getList, listLists } from './listStore';
 import { listCampaigns } from './campaignStore';
 import { listSessions, publicSession } from './sessionStore';
 import { listInvites } from './inviteStore';
+import { deleteSignupsForWorkspace, listSignupsForWorkspace } from './signupStore';
 import { listScheduledInvites } from './scheduledInviteStore';
 import { listZoomAccounts } from './zoomStore';
 import { getAllKnowledge } from './knowledgeStore';
@@ -77,6 +78,7 @@ export interface WorkspaceExport {
   campaigns: unknown[];
   sessions: unknown[];
   invites: unknown[];
+  signups: unknown[];
   scheduledInvites: unknown[];
   knowledge: unknown[];
   zoomAccounts: unknown[];
@@ -93,7 +95,7 @@ export async function exportWorkspaceData(workspaceId: string): Promise<Workspac
   if (!workspace) return null;
 
   return runInWorkspace({ workspaceId, role: 'owner' }, async () => {
-    const [members, connections, lists, campaigns, sessions, invites, schedules, knowledge, zoomAccounts, usage, audit] =
+    const [members, connections, lists, campaigns, sessions, invites, signups, schedules, knowledge, zoomAccounts, usage, audit] =
       await Promise.all([
         listWorkspaceMembers(workspaceId),
         listConnections(),
@@ -101,6 +103,7 @@ export async function exportWorkspaceData(workspaceId: string): Promise<Workspac
         listCampaigns(),
         listSessions(),
         listInvites(),
+        listSignupsForWorkspace(workspaceId),
         listScheduledInvites(),
         getAllKnowledge(),
         listZoomAccounts(),
@@ -172,6 +175,19 @@ export async function exportWorkspaceData(workspaceId: string): Promise<Workspac
         error: invite.error,
         senders: invite.senders,
         createdAt: invite.createdAt,
+      })),
+      signups: signups.map((signup) => ({
+        id: signup.id,
+        email: signup.email,
+        name: signup.name ?? null,
+        role: signup.role,
+        status: signup.status,
+        metadata: signup.metadata ?? null,
+        createdAt: signup.createdAt,
+        expiresAt: signup.expiresAt,
+        acceptedAt: signup.acceptedAt ?? null,
+        revokedAt: signup.revokedAt ?? null,
+        revokedReason: signup.revokedReason ?? null,
       })),
       scheduledInvites: schedules.map((schedule) => ({
         id: schedule.id,
@@ -270,6 +286,7 @@ export async function purgeWorkspaceData(workspaceId: string): Promise<Workspace
     (invite) => (invite.workspaceId || DEFAULT_WORKSPACE_ID) === workspaceId,
   );
   for (const invite of teamInvites) await deleteTeamInvite(invite.id);
+  const signupCount = await deleteSignupsForWorkspace(workspaceId);
   let keysDeleted = 0;
 
   // Records first, then their indexes. Deleting an index first would lose the ids on a retry.
@@ -361,6 +378,7 @@ export async function purgeWorkspaceData(workspaceId: string): Promise<Workspace
       zoomAccounts: zoomUserIds.length,
       members: members.length,
       teamInvites: teamInvites.length,
+      signups: signupCount,
     },
   };
 }

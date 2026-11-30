@@ -117,6 +117,11 @@ const EnvSchema = z.object({
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
   AUTH_ALLOW_FIRST_RUN_SETUP: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   TEAM_INVITE_WEBHOOK_URL: z.string().url().optional(),
+  // Webhook-issued, one-time account signup links. The secret is required to
+  // enable POST /webhooks/signup; leaving it blank keeps the endpoint closed.
+  SIGNUP_WEBHOOK_SECRET: z.string().optional(),
+  SIGNUP_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(72),
+  SIGNUP_DEFAULT_ROLE: z.enum(['viewer', 'member']).default('viewer'),
   // System email via GoHighLevel (team invites and account notices — never calendar invitations).
   // Optional env defaults; anything saved in Team → System email wins over these.
   SYSTEM_EMAIL_GHL_TOKEN: z.string().optional(),

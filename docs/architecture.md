@@ -121,6 +121,13 @@ pre-workspace records into the stable `default` workspace and can be run with `-
 | `auth:passwordReset:{sha256}` | one-time password-reset record (user, issued/expiry, requested IP); the raw token is never stored |
 | `auth:passwordResetByUser:{userId}` | the only active reset hash for a user, so a new request replaces the old link |
 | `auth:passwordResetAttempts:{key}` | forgot/reset rate-limit counter (15-minute window) |
+| `auth:signup:{id}` | webhook-issued signup record (workspace, fixed email, role, status, delivery facts, sealed token for idempotent replay); 30-day retention |
+| `auth:signupToken:{sha256}` | signup token → record id, retained with the record so a repeat visit gets a clear “used/expired” message; status is what blocks reuse |
+| `auth:signupByEmail:{emailLower}` | newest pending signup id for that email, so reissuing revokes the previous link |
+| `auth:signupIdempotency:{sha256}` | webhook `eventId` → signup id (24-hour TTL) |
+| `auth:signupAttempts:{key}` | signup webhook and acceptance rate-limit counters |
+| `workspace:{id}:signups` | workspace index of signup records; cleaned by workspace purge |
+| `workspace:{id}:signup:lock` | short `SET NX EX` lock around final acceptance, so the member limit cannot be raced |
 
 The secondary run keys below stay keyed by record id (`campaign:{id}:*`, `list:{id}:*`,
 `session:{id}:*`, `conn:{id}:*`) because they are only reached after the parent record has been
@@ -720,21 +727,24 @@ is unverified, which is why step 2 matters.
 
 ## System email
 
-Platform mail — team invites, password reset links and account notices — goes through **GoHighLevel's Conversations API**,
-not SMTP and not the calendar path. Calendar invitations are deliberately excluded: those are sent by
+Platform mail — team invites, password reset links, account notices and webhook-issued signup links
+when `sendEmail: true` is explicitly requested — goes through **GoHighLevel's Conversations API**, not
+SMTP and not the calendar path. Calendar invitations are deliberately excluded: those are sent by
 each connection's own Google account (`createInviteEvent` → `sendUpdates: 'all'`), so they must never
-be routed through here.
+be routed through here. The signup webhook is link-return-first and does not use this path by default.
 
 `sendSystemEmail()` (`domain/systemEmail.ts`) delivers, in this order:
 
-1. **GHL, when configured** — upsert the recipient as a contact (`POST /contacts/upsert`, with
-   `source: 'vibesuite team invite'` so teammates are distinguishable from leads), then
+1. **GHL, when configured** — upsert the recipient as a contact (`POST /contacts/upsert`, with a
+   `source` so teammates/signups are distinguishable from leads; the default is
+   `'vibesuite team invite'` and signups pass `'vibesuite signup'`), then
    `POST /conversations/messages` with `type: Email`. The Conversations endpoint requires a
    `contactId`, which is why the upsert is unavoidable.
 2. **The GHL inbound webhook** (`TEAM_INVITE_WEBHOOK_URL`, or the per-team setting) when GHL is not
    configured *or* when the GHL send throws — so a workflow already built against it keeps working
-   across a deploy.
-3. **Nothing** — the invite still returns a copyable link, and the caller is told which path was used.
+   across a deploy. Signup payloads are marked `type: 'signup_invite'`.
+3. **Nothing** — a team invite still returns a copyable link, a signup webhook response carries
+   `signupUrl`, and the caller is told which path was used.
 
 Password-reset calls deliberately omit `webhookPayload`, so a reset link can never fall through to the
 invite webhook even when one is configured. If system email is unavailable, an owner/admin copies the
@@ -744,11 +754,14 @@ one-time link from Team instead.
 full `StoredConnection`, so the system path reuses the same retry, backoff, `Retry-After` and 401
 handling without fabricating a connection.
 
-The email body is an **admin-editable template** (`domain/inviteEmail.ts`, pure and unit-tested): a
-subject plus a plain-text body with `{{placeholders}}`. It is escaped first and linkified second, so
-neither the template nor a recipient's display name can inject markup into a message sent on the
-operator's behalf. `{{inviteUrl}}` is mandatory — a template without it is rejected on save, because
-otherwise the email would send successfully and be unusable.
+The team-invite email body is an **admin-editable template** (`domain/inviteEmail.ts`, pure and
+unit-tested): a subject plus a plain-text body with `{{placeholders}}`. It is escaped first and
+linkified second, so neither the template nor a recipient's display name can inject markup into a
+message sent on the operator's behalf. `{{inviteUrl}}` is mandatory — a template without it is
+rejected on save, because otherwise the email would send successfully and be unusable. The signup and
+password-reset emails are deliberately **dedicated, non-editable templates**
+(`domain/signupEmail.ts`, `domain/passwordResetEmail.ts`), so a one-time token never runs through
+operator-authored markup.
 
 Credentials and template live in `settings:systemEmail`, encrypted with `CREDENTIALS_ENCRYPTION_KEY`
 and exposed only as a masked token. **The from address must be a verified sender on that GHL
@@ -809,6 +822,41 @@ exists, is disabled, or delivery failed. For an active account, `requestPassword
 link issued before `UserRecord.passwordChangedAt`, enforces the shared 12-character policy, revokes
 every existing session and **does not sign the user in**. The reset link page is public
 (`/reset-password?token=…`); the token is never returned by the self-service request.
+
+### Webhook-issued signup links
+
+`POST /webhooks/signup` is the inbound counterpart to the internal Team invite. It is public by path
+(allowlisted) but authenticates every request with `SIGNUP_WEBHOOK_SECRET` (timing-safe comparison),
+or `Authorization: Bearer <secret>`; a `?key=<secret>` fallback exists for workflow tools that cannot
+set headers, at the cost of putting the secret in access logs. The body names a workspace (`workspaceId` or `workspaceSlug`), a
+fixed email and optionally a name, `viewer`/`member` role, expiry and metadata. Unknown fields are
+ignored so a GHL workflow can post its whole contact object.
+
+Issuance is one Lua transaction (`domain/signupStore.ts`): it revokes the previous pending link for
+that email, writes the new record, token index and workspace index, and seals the raw token with
+`CREDENTIALS_ENCRYPTION_KEY`. **Link-return is the default**: the webhook responds with `signupUrl`
+and sends no email. Passing `sendEmail: true` additionally uses the dedicated message
+(`domain/signupEmail.ts`) through the target workspace's System email settings, and still returns the
+link. A repeated `eventId` unseals the stored token and returns the same live link; accepted/revoked/
+expired links have no replayable URL and report `retryable: true`.
+
+The public page is `/signup?token=…`. `GET /api/auth/signup-info` is read-only and never consumes the
+token, so link scanners and refreshes cannot burn it. `POST /api/auth/accept-signup` validates the
+password **and its confirmation** server-side, then atomically claims the record:
+
+```
+pending ──claim──▶ processing ──complete──▶ accepted
+   │                    │
+   └── reissue ─▶ revoked└── failure ─▶ pending
+```
+
+Only one concurrent submit can move `pending` to `processing`; a stale claim (over two minutes) may be
+retried. On success the user is created, added to the workspace as `viewer`/`member`, the active email
+pointer is cleared, and the user is signed in. The record, its token hash and its sealed token stay
+for audit and for a clear “already used” response on a repeat visit. Accepted, revoked, expired and
+archived-workspace links can never create a second account. Existing accounts, workspace members and
+a full plan are rejected before the link is issued, and the plan limit is re-checked under a short
+workspace lock at acceptance.
 
 ### Admin reset and role hierarchy
 

@@ -52,10 +52,14 @@ describe('isPublicPath', () => {
     expect(isPublicPath('/static/app.js')).toBe(true);
     expect(isPublicPath('/healthz')).toBe(true);
     expect(isPublicPath('/invite')).toBe(true);
+    expect(isPublicPath('/signup')).toBe(true);
     expect(isPublicPath('/forgot-password')).toBe(true);
     expect(isPublicPath('/reset-password')).toBe(true);
+    expect(isPublicPath('/api/auth/signup-info')).toBe(true);
+    expect(isPublicPath('/api/auth/accept-signup')).toBe(true);
     expect(isPublicPath('/api/auth/forgot-password')).toBe(true);
     expect(isPublicPath('/api/auth/reset-password')).toBe(true);
+    expect(isPublicPath('/webhooks/signup')).toBe(true);
     expect(isPublicPath('/')).toBe(true);
   });
 
@@ -64,6 +68,7 @@ describe('isPublicPath', () => {
     expect(isPublicPath('/api/team')).toBe(false);
     expect(isPublicPath('/api/video/settings')).toBe(false);
     expect(isPublicPath('/api/auth/change-password')).toBe(false);
+    expect(isPublicPath('/api/signups')).toBe(false);
     expect(isPublicPath('/api/sessions')).toBe(false);
   });
 });

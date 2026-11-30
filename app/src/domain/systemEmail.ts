@@ -13,6 +13,8 @@ export interface SystemEmailInput {
   subject: string;
   html: string;
   text?: string;
+  /** GHL contact source label; defaults to the team-invite label. */
+  source?: string;
   /** Payload for the webhook fallback. Omitted means no fallback is attempted. */
   webhookPayload?: Record<string, unknown>;
 }
@@ -66,7 +68,7 @@ export async function sendSystemEmail(input: SystemEmailInput): Promise<SystemEm
         email: input.to,
         name: input.name,
         locationId: s.locationId,
-        source: 'vibesuite team invite',
+        source: input.source || 'vibesuite team invite',
       });
 
       await sendEmailMessage(ghlTarget(s.apiToken), {

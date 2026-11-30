@@ -905,18 +905,19 @@
   </div>
 </div>
 
-<!-- Auth gate (login / first-run setup / accept invite / forgot / reset) -->
+<!-- Auth gate (login / first-run setup / accept invite / signup / forgot / reset) -->
 <div class="auth-gate" id="authGate" hidden>
   <div class="auth-card">
     <img src="/static/logo.png" alt="Vibesuite" class="auth-logo" />
     <h1 class="auth-title" id="authTitle">Sign in</h1>
     <p class="auth-sub" id="authSub">Welcome back.</p>
     <form id="authForm" novalidate>
-      <label class="field" id="authNameWrap" hidden><span class="field__label">Your name</span><input name="name" autocomplete="name" /></label>
-      <label class="field" id="authEmailWrap"><span class="field__label">Email</span><input name="email" type="email" autocomplete="username" /></label>
-      <label class="field" id="authPasswordWrap"><span class="field__label">Password</span><input name="password" type="password" autocomplete="current-password" placeholder="At least 12 characters" /></label>
-      <label class="field" id="authConfirmWrap" hidden><span class="field__label">Confirm password</span><input name="confirmPassword" type="password" autocomplete="new-password" placeholder="Type it again" /></label>
+      <label class="field" id="authNameWrap" hidden><span class="field__label">Your name</span><input name="name" autocomplete="name" maxlength="120" /></label>
+      <label class="field" id="authEmailWrap"><span class="field__label">Email</span><input name="email" type="email" autocomplete="username" maxlength="320" /><span class="field__hint" id="authEmailHint" hidden></span></label>
+      <label class="field" id="authPasswordWrap"><span class="field__label">Password</span><input name="password" type="password" autocomplete="current-password" placeholder="At least 12 characters" maxlength="200" /><span class="field__hint" id="authPasswordHint" hidden></span></label>
+      <label class="field" id="authConfirmWrap" hidden><span class="field__label">Confirm password</span><input name="confirmPassword" type="password" autocomplete="new-password" placeholder="Type it again" maxlength="200" /></label>
     </form>
+    <button type="button" class="link-btn auth-link" id="authTogglePassword" hidden>Show passwords</button>
     <p class="auth-error" id="authError" hidden></p>
     <p class="auth-message" id="authMessage" hidden></p>
     <button class="btn btn--primary auth-submit" id="authSubmit">Sign in</button>

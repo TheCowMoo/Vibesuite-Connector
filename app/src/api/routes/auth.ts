@@ -24,11 +24,20 @@ import {
   findInviteByTokenHash,
   getPasswordResetAttempts,
 } from '../../domain/authStore';
+import { acceptSignup } from '../../domain/signupService';
+import {
+  bumpSignupAttempts,
+  getSignupAttempts,
+  getSignupByTokenHash,
+} from '../../domain/signupStore';
+import { SignupError } from '../../domain/signup';
 import { getWorkspace } from '../../domain/workspaceStore';
 import { logger } from '../../lib/logger';
 
 const PASSWORD_RESET_MAX_REQUESTS = 5;
 const PASSWORD_RESET_ATTEMPT_WINDOW_SECONDS = 15 * 60;
+const SIGNUP_ACCEPT_MAX_ATTEMPTS = 10;
+const SIGNUP_ACCEPT_WINDOW_SECONDS = 15 * 60;
 
 function cookieSecure(): boolean {
   return (env.OAUTH_BASE_URL || '').startsWith('https://');
@@ -172,6 +181,110 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (state.workspace) setWorkspaceCookie(reply, state.workspace.id);
       return { ok: true, ...state };
     } catch (err) {
+      reply.code(400).send({ error: (err as Error).message });
+    }
+  });
+
+  /**
+   * Public but token-gated: lets `/signup` show the recipient's fixed email and the client's
+   * branding before the form is submitted. Reading this never consumes the link.
+   */
+  app.get('/api/auth/signup-info', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Referrer-Policy', 'no-referrer');
+    const token = String((req.query as { token?: unknown }).token || '').trim();
+    if (!token || token.length > 200) {
+      reply.code(400).send({ error: 'token is required' });
+      return;
+    }
+    const record = await getSignupByTokenHash(sha256(token));
+    if (!record) {
+      reply.code(404).send({ error: 'this signup link is invalid or has expired' });
+      return;
+    }
+    if (record.status === 'accepted') {
+      reply.code(410).send({ error: 'this signup link has already been used' });
+      return;
+    }
+    if (record.status === 'revoked') {
+      reply.code(410).send({ error: 'this signup link is no longer valid' });
+      return;
+    }
+    if (record.status === 'expired' || record.expiresAt < Date.now()) {
+      reply.code(410).send({ error: 'this signup link has expired' });
+      return;
+    }
+    const workspace = await getWorkspace(record.workspaceId);
+    if (!workspace || workspace.status !== 'active') {
+      reply.code(410).send({ error: 'that workspace is no longer available' });
+      return;
+    }
+    return {
+      email: record.email,
+      name: record.name ?? null,
+      role: record.role,
+      workspace: { id: workspace.id, name: workspace.name, branding: workspace.branding },
+      expiresAt: record.expiresAt,
+    };
+  });
+
+  /**
+   * One-time acceptance. The confirmation is checked here *and* inside the domain service so the
+   * browser's client-side check is never the only guard.
+   */
+  app.post('/api/auth/accept-signup', async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const b = (req.body || {}) as {
+      token?: unknown;
+      name?: unknown;
+      password?: unknown;
+      confirmPassword?: unknown;
+    };
+    if (typeof b.token !== 'string' || !b.token || typeof b.password !== 'string' || !b.password) {
+      reply.code(400).send({ error: 'token and password are required' });
+      return;
+    }
+    if (typeof b.confirmPassword !== 'string') {
+      reply.code(400).send({ error: 'confirmPassword is required' });
+      return;
+    }
+    const token = b.token.trim();
+    if (!token || token.length > 200) {
+      reply.code(410).send({ error: 'this signup link is invalid or has expired' });
+      return;
+    }
+
+    const tokenHash = sha256(token);
+    // Check the token first: writing a rate-limit key for every random probe would let an
+    // unauthenticated caller grow Redis without bound.
+    if (!(await getSignupByTokenHash(tokenHash))) {
+      reply.code(410).send({ error: 'this signup link is invalid or has expired' });
+      return;
+    }
+    const attemptKey = `accept:${tokenHash}`;
+    if ((await getSignupAttempts(attemptKey)) >= SIGNUP_ACCEPT_MAX_ATTEMPTS) {
+      reply.code(429).send({ error: 'too many attempts — try again later' });
+      return;
+    }
+    await bumpSignupAttempts(attemptKey, SIGNUP_ACCEPT_WINDOW_SECONDS);
+
+    try {
+      const user = await acceptSignup({
+        token,
+        name: typeof b.name === 'string' ? b.name : undefined,
+        password: b.password,
+        confirmPassword: b.confirmPassword,
+      });
+      const login = await issueLogin(user.id);
+      setCookie(reply, env.AUTH_COOKIE_NAME, login.token, sessionCookieOpts());
+      const state = await workspaceState(user);
+      if (state.workspace) setWorkspaceCookie(reply, state.workspace.id);
+      return { ok: true, ...state };
+    } catch (err) {
+      if (err instanceof SignupError) {
+        reply.code(err.status).send({ error: err.message, code: err.code });
+        return;
+      }
       reply.code(400).send({ error: (err as Error).message });
     }
   });

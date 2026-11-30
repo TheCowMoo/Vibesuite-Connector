@@ -107,6 +107,13 @@ and admins can generate or email that link from **Team**, and can **Sign out eve
 uses the Team → System email (GHL) path, never the invite webhook. New passwords must be at least 12
 characters. See `docs/DEPLOYMENT.md` and `docs/USING.md` for the operational details.
 
+External client signup can be triggered by `POST /webhooks/signup` with the shared
+`SIGNUP_WEBHOOK_SECRET`. It returns a one-time `/signup?token=…` link (and can optionally email it
+with `sendEmail: true`), locked to the payload email, that asks for name, password and confirmation
+before creating a `viewer` or `member` in the named workspace. Only one link is active per email, and
+the first successful submit consumes it. See `docs/DEPLOYMENT.md` for the payload, response and curl
+example.
+
 ## Prerequisites
 
 1. A public HTTPS domain pointing at the VPS (for Google push + OAuth redirects).
