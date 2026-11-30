@@ -241,7 +241,9 @@ high-cap 10% mailbox. The planner reports `assigned`, `unassigned` (left over af
 
 `startCampaignScheduler()` runs inside the sync worker as a self-rescheduling loop
 (`CAMPAIGN_TICK_INTERVAL_MS` + up to 10% jitter), and a tick is never started while the previous
-one is still running. Each tick collects every mailbox that has queued campaign work and calls
+one is still running. It returns a `SchedulerHandle`; shutdown sets its `shouldStop` flag and awaits
+the current tick, which checks the flag between mailboxes and campaign claims so it stops at a safe
+batch boundary. Each tick collects every mailbox that has queued campaign work and calls
 `runMailbox()` once per mailbox, so **a mailbox is treated as one shared, rate-limited resource**
 rather than one queue per campaign.
 
@@ -795,9 +797,23 @@ allowed for an archived workspace after the owner retypes its name; it reads ids
 indexes, removes the derived `conn:*`/`list:*`/`campaign:*`/`session:*`/`invite:*` keys and
 `workspace:{id}:*`, then removes the workspace from every member's workspace set.
 
+## Process lifecycle
+
+Both entrypoints (`api/server.ts`, `workers/syncWorker.ts`) handle `SIGTERM`/`SIGINT`. The worker
+stops its schedulers first, then closes BullMQ workers (which stops fetching and drains active jobs),
+then the metrics server and Redis. The API closes Fastify, the BullMQ queue objects and Redis. A
+`SHUTDOWN_TIMEOUT_MS` ceiling forces exit if a close hangs; compose sets matching
+`stop_grace_period` values (`app-api` 45s, `app-worker` 180s) and healthchecks on `/healthz`. The
+worker metrics server also exposes `/readyz` with a Redis ping. `scheduler/handle.ts` centralises the
+“no overlapping tick / stop waits for the current tick / no unhandled rejection” behaviour; the
+campaign scheduler uses the same handle shape with a `shouldStop` callback.
+
 ## Auth and password resets
 
-Authentication is optional (`AUTH_ENABLED=false` by default). When it is on, every `/api/*` route is
+Authentication is optional in development (`AUTH_ENABLED=false` by default). **Production is
+fail-closed**: `NODE_ENV=production` refuses to start unless `AUTH_ENABLED=true`,
+`CREDENTIALS_ENCRYPTION_KEY` is at least 32 characters, and `OAUTH_BASE_URL` uses `https://`. When auth
+is on, every `/api/*` route is
 deny-by-default except the allowlist in `lib/authPaths.ts`; the SPA shell and static assets stay public
 so the login view can render.
 

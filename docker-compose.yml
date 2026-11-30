@@ -23,6 +23,14 @@ services:
     expose:
       - "3000"
     restart: unless-stopped
+    # Fastify closes quickly; 45s is a generous ceiling for in-flight requests.
+    stop_grace_period: 45s
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:$${PORT:-3000}/healthz >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   app-worker:
     build: ./app
@@ -34,6 +42,16 @@ services:
       redis:
         condition: service_healthy
     restart: unless-stopped
+    # BullMQ waits for active jobs; 150s app timeout needs a larger Docker grace period.
+    stop_grace_period: 180s
+    healthcheck:
+      # The worker's metrics server exposes /healthz and /readyz. Set METRICS_PORT=0 only if you
+      # also remove this healthcheck, otherwise the container will be reported unhealthy.
+      test: ["CMD-SHELL", "wget -qO- http://localhost:$${METRICS_PORT:-9090}/healthz >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   nginx:
     build: ./nginx
@@ -41,7 +59,8 @@ services:
       - "80:80"
       - "443:443"
     depends_on:
-      - app-api
+      app-api:
+        condition: service_healthy
     volumes:
       - ./nginx/certs:/etc/letsencrypt
       - ./nginx/www:/var/www/certbot

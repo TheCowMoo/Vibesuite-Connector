@@ -3,6 +3,7 @@ import { logger } from '../lib/logger';
 import { getSession, listSessions } from '../domain/sessionStore';
 import { dueForPendingRetry } from '../domain/sessionSync';
 import { syncSession, dispatchSession } from '../workers/attendance';
+import { startIntervalScheduler, type SchedulerHandle } from './handle';
 
 export async function checkAttendance(): Promise<void> {
   const sessions = await listSessions();
@@ -27,8 +28,10 @@ export async function checkAttendance(): Promise<void> {
   }
 }
 
-export function startAttendancePolling(): NodeJS.Timeout {
-  return setInterval(() => {
-    void checkAttendance();
-  }, env.ATTENDANCE_POLL_INTERVAL_MS);
+export function startAttendancePolling(): SchedulerHandle {
+  return startIntervalScheduler({
+    name: 'attendance',
+    intervalMs: env.ATTENDANCE_POLL_INTERVAL_MS,
+    tick: checkAttendance,
+  });
 }

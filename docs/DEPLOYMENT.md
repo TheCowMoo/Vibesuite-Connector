@@ -349,31 +349,70 @@ Most likely causes, in order:
 
 ## 8. Auth & team (login system)
 
-The dashboard ships with a login system that is **off by default** (`AUTH_ENABLED=false`) so a deploy can never lock you out.
+The dashboard ships with a login system that is **off by default in development** (`AUTH_ENABLED=false`)
+so local work is convenient. **Production is fail-closed**: `NODE_ENV=production` refuses to start
+unless auth is on, a strong encryption key is set, and the public URL is HTTPS.
+
+### Production startup guard
+
+Before the first production start, `.env` must contain:
+
+```env
+NODE_ENV=production
+AUTH_ENABLED=true
+OAUTH_BASE_URL=https://connect.vibesuite.io
+CREDENTIALS_ENCRYPTION_KEY=<openssl rand -hex 32>
+```
+
+The app checks all three at startup and prints every missing requirement before exiting non-zero.
+`GOOGLE_WEBHOOK_URL` must also be HTTPS for calendar push; an HTTP value logs a warning rather than
+blocking a dashboard-only deployment.
 
 ### Safe rollout
 
 ```bash
-# 1) deploy with auth off (the default) — behaviour is unchanged
+# 1) set the production values above, then deploy
 git fetch origin && git reset --hard origin/main
 docker compose up -d --build --force-recreate
 docker compose restart nginx
 
 # 2) create the owner — either path
-#    a) enable AUTH_ENABLED=true, open the panel and complete "Create your owner account"
-#       (the first-run form only appears while zero users exist)
-#    b) CLI, no redeploy needed:
+#    a) open the panel and complete "Create your owner account"
+#       (the first-run form only appears while zero users exist; set
+#        AUTH_ALLOW_FIRST_RUN_SETUP=false after creating it)
+#    b) CLI, using the same production env already present in the container:
 docker compose exec app-api npm run create-owner:prod -- --email you@example.com --password "a-strong-password"
 
 # 3) move existing data into the Default workspace (idempotent; keeps old keys for rollback)
 docker compose exec app-api npm run migrate:workspaces:prod -- --dry-run
 docker compose exec app-api npm run migrate:workspaces:prod
-
-# 4) turn auth on
-#    set AUTH_ENABLED=true in .env, then:
-docker compose up -d --force-recreate
-docker compose restart nginx
 ```
+
+**Upgrading an existing auth-off deployment:** this is intentionally a breaking change. Add
+`AUTH_ENABLED=true`, the 32+ character key and the HTTPS URL before recreating the containers, or the
+API and worker will refuse to start. If the deployment previously had no encryption key, existing
+stored credentials are plaintext and continue to work (the app reads plaintext unchanged), but they
+stay plaintext until re-saved. Reconnect/re-save the affected Google, GHL, Zoom and AI settings after
+enabling the key. Do not rotate an existing key casually: rotating it makes all stored ciphertext
+unreadable.
+
+Development remains permissive: `NODE_ENV=development` can run with auth off and no key.
+
+### Graceful shutdown and healthchecks
+
+`app-api` and `app-worker` handle `SIGTERM`/`SIGINT`:
+
+- schedulers stop first and their in-flight tick is awaited;
+- BullMQ workers stop fetching and finish active jobs;
+- the API closes the HTTP server and queue connections;
+- Redis is released only after everything else has closed.
+
+`SHUTDOWN_TIMEOUT_MS` (default 150000 / 2.5 minutes) is the hard ceiling. `docker-compose.yml` gives
+`app-worker` a 180-second `stop_grace_period` so Docker does not SIGKILL before that ceiling, and
+`app-api` 45 seconds. If campaign batches regularly exceed the window, raise both values together.
+The worker metrics server exposes `/healthz` and `/readyz` (Redis ping); compose healthchecks use
+`/healthz`. Setting `METRICS_PORT=0` disables the worker health endpoint, so remove the worker
+healthcheck if you disable it.
 
 ### Roles (per workspace)
 

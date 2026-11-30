@@ -90,8 +90,8 @@ app/tests/             unit tests (transform, dedupe, crypto)
 
 ## Login, team, and password resets
 
-Auth is off by default (`AUTH_ENABLED=false`). When enabled, the panel uses Redis-backed sessions and
-four **per-workspace** roles:
+Auth is off by default in development (`AUTH_ENABLED=false`). When enabled, the panel uses
+Redis-backed sessions and four **per-workspace** roles:
 
 - **owner** — workspace settings, branding, plan, people, archive/restore/export/delete, and all data;
 - **admin** — integrations, accounts, campaigns, sends, settings and members (but not owner actions);
@@ -101,6 +101,11 @@ four **per-workspace** roles:
 A global user account can be a member of several workspaces with a different role in each. The
 topbar switcher changes the active workspace; the server derives it from the workspace cookie and
 verifies membership on every request.
+
+**Production is fail-closed.** When `NODE_ENV=production`, the API and worker refuse to start unless
+`AUTH_ENABLED=true`, `CREDENTIALS_ENCRYPTION_KEY` is set to at least 32 characters, and
+`OAUTH_BASE_URL` uses `https://`. This prevents a forgotten env var from silently exposing the
+Default workspace or storing credentials in plaintext. Development remains permissive.
 
 There are no temporary passwords. Users reset through a one-time `/reset-password?token=…` link; owners
 and admins can generate or email that link from **Team**, and can **Sign out everywhere**. Reset email
@@ -224,6 +229,9 @@ status field/enum against the GHL v2 reference before production use.
 - `app-worker` serves `/metrics` on `METRICS_PORT` (default `9090`): sync runs, RSVP dispatches by
   status, duplicates skipped, GHL errors, watch renewals.
 - `/healthz` (liveness) and `/readyz` (Redis ping) on both.
+- `SIGTERM`/`SIGINT` stop schedulers, drain active BullMQ jobs, then close queues and Redis.
+  `SHUTDOWN_TIMEOUT_MS` is the hard ceiling; compose supplies matching `stop_grace_period` values
+  and healthchecks for both services.
 
 Key counters: `webhook_received_total`, `webhook_rejected_total`, `jobs_enqueued_total`,
 `sync_processed_total{type}`, `rsvp_dispatched_total{status}`, `rsvp_duplicates_skipped_total`,

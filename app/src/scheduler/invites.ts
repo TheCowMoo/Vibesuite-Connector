@@ -2,6 +2,7 @@ import { env } from '../config/env';
 import { logger } from '../lib/logger';
 import { listDueScheduledInvites, deferScheduledInvite } from '../domain/scheduledInviteStore';
 import { runScheduledInviteRound, SCHEDULE_RETRY_MS } from '../domain/scheduledInviteRunner';
+import { startIntervalScheduler, type SchedulerHandle } from './handle';
 
 let running = false;
 
@@ -25,9 +26,11 @@ export async function checkScheduledInvites(now = Date.now()): Promise<void> {
   }
 }
 
-export function startInviteScheduler(): NodeJS.Timeout {
-  void checkScheduledInvites();
-  return setInterval(() => {
-    void checkScheduledInvites();
-  }, env.INVITE_SCHEDULE_TICK_INTERVAL_MS);
+export function startInviteScheduler(): SchedulerHandle {
+  return startIntervalScheduler({
+    name: 'scheduled-invites',
+    intervalMs: env.INVITE_SCHEDULE_TICK_INTERVAL_MS,
+    runImmediately: true,
+    tick: () => checkScheduledInvites(),
+  });
 }

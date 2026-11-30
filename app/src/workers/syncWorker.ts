@@ -1,4 +1,5 @@
 import { Worker } from 'bullmq';
+import type { Server } from 'node:http';
 import { redis } from '../queue/connection';
 import { QUEUE_NAMES } from '../config/constants';
 import { env } from '../config/env';
@@ -14,6 +15,53 @@ import { startAttendancePolling } from '../scheduler/attendance';
 import { startCampaignScheduler } from '../scheduler/campaigns';
 import { startInviteScheduler } from '../scheduler/invites';
 import { startReconciliation } from '../scheduler/reconcile';
+import type { SchedulerHandle } from '../scheduler/handle';
+
+const workers: Worker[] = [];
+const schedulers: SchedulerHandle[] = [];
+let metricsServer: Server | undefined;
+let shuttingDown = false;
+
+/**
+ * Stop in-process schedulers first (so no new ticks/campaign batches start), then let BullMQ stop
+ * fetching and finish active jobs. Redis is released only after every worker has closed.
+ */
+async function shutdown(signal: string, exitCode = 0): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info({ signal }, 'worker shutting down');
+
+  const force = setTimeout(() => {
+    logger.error({ timeoutMs: env.SHUTDOWN_TIMEOUT_MS }, 'worker shutdown timed out');
+    process.exit(1);
+  }, env.SHUTDOWN_TIMEOUT_MS);
+  force.unref();
+
+  try {
+    await Promise.all(schedulers.map((scheduler) => scheduler.stop()));
+    await Promise.all(workers.map((worker) => worker.close()));
+
+    if (metricsServer) {
+      const server = metricsServer;
+      metricsServer = undefined;
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+
+    try {
+      await redis.quit();
+    } catch (err) {
+      logger.warn({ err: (err as Error).message }, 'Redis close failed');
+    }
+
+    clearTimeout(force);
+    logger.info('worker shut down');
+    process.exitCode = exitCode;
+  } catch (err) {
+    clearTimeout(force);
+    logger.error({ err: (err as Error).message }, 'worker shutdown failed');
+    process.exit(1);
+  }
+}
 
 async function main(): Promise<void> {
   const worker = new Worker<SyncJobData>(
@@ -23,6 +71,7 @@ async function main(): Promise<void> {
     },
     { connection: redis, concurrency: env.WORKER_CONCURRENCY }
   );
+  workers.push(worker);
 
   worker.on('completed', (job) => logger.info({ jobId: job.id, connectionId: job.data.connectionId }, 'sync job completed'));
   worker.on('failed', (job, err) => {
@@ -42,6 +91,8 @@ async function main(): Promise<void> {
       lockDuration: 120000,
     }
   );
+  workers.push(listSegmentWorker);
+
   listSegmentWorker.on('completed', (job) =>
     logger.info({ jobId: job.id, listId: job.data.listId }, 'list segmentation completed')
   );
@@ -61,6 +112,8 @@ async function main(): Promise<void> {
       lockDuration: 120000,
     }
   );
+  workers.push(emailVerifyWorker);
+
   emailVerifyWorker.on('completed', (job) =>
     logger.info({ jobId: job.id, listId: job.data.listId }, 'list email verification completed')
   );
@@ -68,21 +121,32 @@ async function main(): Promise<void> {
     logger.error({ jobId: job?.id, listId: job?.data?.listId, err: err.message }, 'list email verification job failed')
   );
 
-  startWatchRenewal();
-  startAttendancePolling();
-  startCampaignScheduler();
-  startInviteScheduler();
-  startReconciliation();
+  schedulers.push(
+    startWatchRenewal(),
+    startAttendancePolling(),
+    startCampaignScheduler(),
+    startInviteScheduler(),
+  );
+  const reconcile = startReconciliation();
+  if (reconcile) schedulers.push(reconcile);
 
   if (env.METRICS_PORT > 0) {
-    startMetricsServer(env.METRICS_PORT);
+    metricsServer = startMetricsServer(env.METRICS_PORT);
   }
+
+  // Register after the resources exist so a signal during startup cannot race a half-built runtime.
+  process.on('SIGTERM', () => {
+    void shutdown('SIGTERM');
+  });
+  process.on('SIGINT', () => {
+    void shutdown('SIGINT');
+  });
 
   logger.info('sync worker started (multi-tenant, incl. watch renewal + reconcile + metrics)');
 }
 
 main().catch((err) => {
   logger.error({ err: (err as Error).message }, 'worker startup failed');
-  process.exit(1);
+  void shutdown('startup-failure', 1);
 });
 

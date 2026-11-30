@@ -20,6 +20,7 @@ import {
 } from '../domain/campaignSchedule';
 import { runInWorkspace } from '../domain/workspaceContext';
 import { DEFAULT_WORKSPACE_ID } from '../domain/workspace';
+import type { SchedulerHandle } from './handle';
 
 export interface MailboxTickResult {
   connectionId: string;
@@ -48,8 +49,14 @@ async function activeCampaigns() {
  * priority-ordered budget, then send one batch per campaign slice. This is where
  * multi-campaign arbitration happens — a mailbox is a shared, rate-limited resource.
  */
-async function runMailbox(connectionId: string, now: Date, ignoreDelay: boolean): Promise<MailboxTickResult> {
+async function runMailbox(
+  connectionId: string,
+  now: Date,
+  ignoreDelay: boolean,
+  shouldStop?: () => boolean,
+): Promise<MailboxTickResult> {
   const base: MailboxTickResult = { connectionId, sent: 0, failed: 0, campaigns: [], sentByCampaign: {} };
+  if (shouldStop?.()) return { ...base, reason: 'shutdown' };
   const active = await activeCampaigns();
 
   const claims: SenderClaim[] = [];
@@ -89,6 +96,8 @@ async function runMailbox(connectionId: string, now: Date, ignoreDelay: boolean)
   let failed = 0;
 
   for (const claim of ordered) {
+    if (shouldStop?.()) break;
+
     const camp = active.find((c) => c.id === claim.campaignId);
     const ps = camp && camp.senders.find((s) => s.connectionId === connectionId);
     if (!camp || !ps) continue;
@@ -168,14 +177,20 @@ async function applyLifecycle(now: Date): Promise<void> {
 }
 
 /** One full pass over every mailbox that has campaign work queued. */
-export async function runCampaignTick(options: { now?: Date } = {}): Promise<TickResult> {
+export async function runCampaignTick(
+  options: { now?: Date; shouldStop?: () => boolean } = {},
+): Promise<TickResult> {
   const now = options.now ?? new Date();
+  const empty: TickResult = { mailboxes: 0, sent: 0, failed: 0, redistributed: 0, campaigns: [] };
+
+  if (options.shouldStop?.()) return empty;
 
   // Lifecycle first, so the send pass only sees campaigns that should actually be sending.
   await applyLifecycle(now);
+  if (options.shouldStop?.()) return empty;
 
   const active = (await listAllCampaigns()).filter((campaign) => campaign.status === 'active');
-  if (!active.length) return { mailboxes: 0, sent: 0, failed: 0, redistributed: 0, campaigns: [] };
+  if (!active.length) return empty;
 
   const mailboxes = new Set<string>();
   for (const camp of active) {
@@ -192,12 +207,13 @@ export async function runCampaignTick(options: { now?: Date } = {}): Promise<Tic
   const sentByCampaign: Record<string, number> = {};
 
   for (const connectionId of mailboxes) {
+    if (options.shouldStop?.()) break;
     try {
       const mailboxCampaign = active.find((camp) =>
         camp.senders.some((sender) => sender.connectionId === connectionId && sender.enabled));
       const workspaceId = mailboxCampaign?.workspaceId || DEFAULT_WORKSPACE_ID;
       const res = await runInWorkspace({ workspaceId, role: 'owner' }, () =>
-        runMailbox(connectionId, now, false));
+        runMailbox(connectionId, now, false, options.shouldStop));
       sent += res.sent;
       failed += res.failed;
       if (res.sentByCampaign) {
@@ -218,6 +234,7 @@ export async function runCampaignTick(options: { now?: Date } = {}): Promise<Tic
 
   let redistributed = 0;
   for (const camp of active) {
+    if (options.shouldStop?.()) break;
     try {
       const workspaceId = camp.workspaceId || DEFAULT_WORKSPACE_ID;
       redistributed += await runInWorkspace({ workspaceId, role: 'owner' }, () => redistributeStranded(camp));
@@ -227,6 +244,7 @@ export async function runCampaignTick(options: { now?: Date } = {}): Promise<Tic
   }
 
   for (const camp of active) {
+    if (options.shouldStop?.()) break;
     try {
       const workspaceId = camp.workspaceId || DEFAULT_WORKSPACE_ID;
       await runInWorkspace({ workspaceId, role: 'owner' }, () => finalizeIfDone(camp.id));
@@ -252,20 +270,33 @@ export async function runSenderNow(connectionId: string): Promise<MailboxTickRes
  * Self-rescheduling loop with jittered spacing so a fleet of mailboxes never fires in
  * lockstep. A tick is never started while the previous one is still running.
  */
-export function startCampaignScheduler(): NodeJS.Timeout {
+export function startCampaignScheduler(): SchedulerHandle {
   const base = Math.max(1000, env.CAMPAIGN_TICK_INTERVAL_MS);
   const gap = (): number => base + jitterDelay(Math.floor(base * 0.1));
+  let stopped = false;
+  let current: Promise<void> | undefined;
   let timer: NodeJS.Timeout | undefined;
 
   const run = (): void => {
-    void runCampaignTick()
-      .catch((err) => logger.error({ err: (err as Error).message }, 'campaign scheduler tick failed'))
+    if (stopped || current) return;
+    current = runCampaignTick({ shouldStop: () => stopped })
       .then(
-        () => { timer = setTimeout(run, gap()); },
-        () => { timer = setTimeout(run, gap()); },
-      );
+        () => undefined,
+        (err) => logger.error({ err: (err as Error).message }, 'campaign scheduler tick failed'),
+      )
+      .finally(() => {
+        current = undefined;
+        if (!stopped) timer = setTimeout(run, gap());
+      });
   };
 
   timer = setTimeout(run, gap());
-  return timer;
+  return {
+    async stop(): Promise<void> {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      timer = undefined;
+      if (current) await current;
+    },
+  };
 }

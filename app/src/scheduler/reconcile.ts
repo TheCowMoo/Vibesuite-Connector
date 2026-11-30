@@ -4,6 +4,7 @@ import { inc } from '../lib/metrics';
 import { getActiveConnections } from '../domain/connectionStore';
 import { reconcileConnections } from '../domain/reconcile';
 import { processSync } from '../workers/pipeline';
+import { startIntervalScheduler, type SchedulerHandle } from './handle';
 
 /**
  * Catch-up pass over every active connection.
@@ -51,30 +52,19 @@ export async function reconcileAll(): Promise<{ attempted: number; failed: numbe
  * never started while the previous one is still running, matching `startCampaignScheduler`.
  * `SYNC_RECONCILE_INTERVAL_MS=0` disables it entirely.
  */
-export function startReconciliation(): NodeJS.Timeout | undefined {
+export function startReconciliation(): SchedulerHandle | undefined {
   const interval = env.SYNC_RECONCILE_INTERVAL_MS;
   if (interval <= 0) {
     logger.info('reconciliation sweep disabled (SYNC_RECONCILE_INTERVAL_MS=0)');
     return undefined;
   }
 
-  let running = false;
-  const run = (): void => {
-    if (running) {
-      logger.debug('reconcile sweep still running; skipping this tick');
-      return;
-    }
-    running = true;
-    void reconcileAll()
-      .then(
-        () => undefined,
-        (err) => logger.error({ err: (err as Error).message }, 'reconcile sweep failed'),
-      )
-      .then(() => {
-        running = false;
-      });
-  };
-
-  run();
-  return setInterval(run, interval);
+  return startIntervalScheduler({
+    name: 'reconcile',
+    intervalMs: interval,
+    runImmediately: true,
+    tick: async () => {
+      await reconcileAll();
+    },
+  });
 }

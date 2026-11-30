@@ -4,6 +4,8 @@ import { z } from 'zod';
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
+  /** Upper bound on a SIGTERM/SIGINT shutdown before the process is forced to exit. */
+  SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600000).default(150000),
   REDIS_URL: z.string().default('redis://127.0.0.1:6379'),
 
   // Public base URL (origin) used for OAuth redirect URIs and dashboard links.
@@ -144,6 +146,82 @@ if (!parsed.success) {
   console.error('Invalid environment configuration:', JSON.stringify(parsed.error.flatten().fieldErrors, null, 2));
   throw new Error('Invalid environment configuration');
 }
+
+/**
+ * Fail closed in production.
+ *
+ * The app previously defaulted to AUTH_ENABLED=false (every request runs as the Default
+ * workspace owner) and to plaintext credential storage when no encryption key was set. A single
+ * missing env var must not silently expose the whole deployment, so production refuses to start
+ * until all three requirements are satisfied.
+ */
+function productionProblems(config: z.infer<typeof EnvSchema>): string[] {
+  if (config.NODE_ENV !== 'production') return [];
+
+  const problems: string[] = [];
+  if (!config.AUTH_ENABLED) {
+    problems.push('AUTH_ENABLED must be true in production');
+  }
+
+  const key = config.CREDENTIALS_ENCRYPTION_KEY?.trim() ?? '';
+  if (!key) {
+    problems.push('CREDENTIALS_ENCRYPTION_KEY must be set in production');
+  } else if (key.length < 32) {
+    problems.push('CREDENTIALS_ENCRYPTION_KEY must be at least 32 characters in production');
+  }
+
+  if (new URL(config.OAUTH_BASE_URL).protocol !== 'https:') {
+    problems.push('OAUTH_BASE_URL must use https:// in production');
+  }
+
+  if (new URL(config.GOOGLE_WEBHOOK_URL).protocol !== 'https:') {
+    // Google push notifications require a public HTTPS endpoint. Warn rather than block: some
+    // deployments may only use the dashboard and not the calendar push path.
+    // eslint-disable-next-line no-console
+    console.warn(
+      '[config] GOOGLE_WEBHOOK_URL is not https:// — Google Calendar push notifications will not work.',
+    );
+  }
+
+  return problems;
+}
+
+/**
+ * A development deployment that accidentally reaches a public host should be noisy, not silent.
+ * These warnings never fire in tests or production.
+ */
+function developmentWarnings(config: z.infer<typeof EnvSchema>): void {
+  if (config.NODE_ENV !== 'development') return;
+  const key = config.CREDENTIALS_ENCRYPTION_KEY?.trim() ?? '';
+
+  if (!config.AUTH_ENABLED) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      '[config] AUTH_ENABLED=false: every request runs as the Default workspace owner. Development only.',
+    );
+  }
+  if (!key) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      '[config] CREDENTIALS_ENCRYPTION_KEY is not set: stored credentials and signup replay tokens are plaintext. Development only.',
+    );
+  }
+  if (new URL(config.OAUTH_BASE_URL).protocol !== 'https:') {
+    // eslint-disable-next-line no-console
+    console.warn('[config] OAUTH_BASE_URL is not https; use a TLS URL in production.');
+  }
+}
+
+const problems = productionProblems(parsed.data);
+if (problems.length) {
+  // eslint-disable-next-line no-console
+  console.error(
+    ['Refusing to start: unsafe production configuration:', ...problems.map((p) => `  - ${p}`)].join('\n'),
+  );
+  throw new Error('Unsafe production configuration');
+}
+
+developmentWarnings(parsed.data);
 
 export const env = parsed.data;
 export type Env = z.infer<typeof EnvSchema>;

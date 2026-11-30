@@ -32,3 +32,12 @@ export const emailVerifyQueue = new Queue(QUEUE_NAMES.emailVerify, {
     removeOnFail: 1000,
   },
 });
+
+/** Stop accepting new work and let BullMQ release the queue's internal connections. */
+export async function closeQueues(): Promise<void> {
+  await Promise.allSettled([
+    syncQueue.close(),
+    listSegmentQueue.close(),
+    emailVerifyQueue.close(),
+  ]);
+}

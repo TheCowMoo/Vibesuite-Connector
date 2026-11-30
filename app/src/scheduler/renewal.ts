@@ -4,6 +4,7 @@ import { inc } from '../lib/metrics';
 import { createWatchChannel } from '../google/watch';
 import { getActiveConnections, saveConnection } from '../domain/connectionStore';
 import { getChannel, getChannelIdByConnection, persistChannel } from '../domain/watchStore';
+import { startIntervalScheduler, type SchedulerHandle } from './handle';
 
 export async function checkAndRenew(): Promise<void> {
   const conns = await getActiveConnections();
@@ -47,10 +48,12 @@ export async function checkAndRenew(): Promise<void> {
   }
 }
 
-export function startWatchRenewal(): NodeJS.Timeout {
-  void checkAndRenew();
-  return setInterval(() => {
-    void checkAndRenew();
-  }, env.WATCH_RENEWAL_CHECK_INTERVAL_MS);
+export function startWatchRenewal(): SchedulerHandle {
+  return startIntervalScheduler({
+    name: 'watch-renewal',
+    intervalMs: env.WATCH_RENEWAL_CHECK_INTERVAL_MS,
+    runImmediately: true,
+    tick: checkAndRenew,
+  });
 }
 
