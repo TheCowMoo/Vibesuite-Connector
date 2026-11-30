@@ -1,12 +1,33 @@
-# Google Calendar RSVP → GoHighLevel Sync Middleware
+# Vibesuite — Webinar, Calendar & Client Workspace Control Panel
+
+Vibesuite is a multi-tenant operations panel for webinar and event teams. It connects Google
+Calendar, GoHighLevel (GHL) and Zoom to run invitation campaigns, track RSVPs and attendance, manage
+client workspaces, and generate AI-assisted copy and recommendations.
+
+## What it does
+
+- **Campaigns & invitations** — upload or segment contact lists, split sends across multiple Google
+  accounts, schedule campaigns, and send calendar invitations with Zoom/webinar links.
+- **RSVP sync** — Google push notifications are delta-fetched; accepted/tentative/declined changes
+  update GHL appointments, tags, DND and workflow-specific webhooks.
+- **Calls & attendance** — sync Zoom reports, segment attended/no-show/not-invited people, and run
+  per-call automations.
+- **Client workspaces** — every connection, list, campaign, call and document belongs to a workspace,
+  with owner/admin/member/viewer roles enforced server-side.
+- **AI Copy Coach & Advisor** — historical copy patterns, optional live research and a
+  human-in-the-loop recommendation queue.
+- **Access & team** — first-run owner setup, per-workspace invites, one-time password resets and
+  webhook-issued one-time client signup links.
+- **Operations** — encrypted credentials, request logging with token redaction, healthchecks,
+  graceful shutdowns, edge rate limits and Redis backup/restore tooling.
+
+## RSVP pipeline
 
 Event-driven, multi-tenant middleware that bridges the "silent" gap in Google Calendar push
 notifications: Google notifies us that *something* changed (with an empty body), we delta-fetch the
 changed events, detect which attendee RSVP status actually changed, and dispatch the corresponding
 action to GoHighLevel (GHL) — updating appointment status, contact tags, DND, and firing a workflow
 webhook per branch (yes / maybe / no).
-
-## Architecture
 
 ```
 Google Calendar ──(X-Goog-* headers, empty body)──▶ Nginx (SSL) ──▶ app-api (Fastify)
@@ -85,7 +106,7 @@ app/src/ghl/           per-connection GHL v2 client + handlers
 app/src/domain/        connection store, state store, lock, transform, dedupe, bootstrap
 app/src/scheduler/     per-connection watch renewal
 app/src/scripts/       bootstrap-watch (<connectionId>), seed-connection (legacy env)
-app/tests/             unit tests (transform, dedupe, crypto)
+app/tests/             unit tests (routes, domain, auth, campaigns, signup, workspaces)
 ```
 
 ## Login, team, and password resets
@@ -232,6 +253,9 @@ status field/enum against the GHL v2 reference before production use.
 - `SIGTERM`/`SIGINT` stop schedulers, drain active BullMQ jobs, then close queues and Redis.
   `SHUTDOWN_TIMEOUT_MS` is the hard ceiling; compose supplies matching `stop_grace_period` values
   and healthchecks for both services.
+- API requests are logged through pino with `x-request-id` (or a generated UUID). Authorization,
+  cookie, token/query secrets, passwords and API keys are redacted; health/metrics probes log at
+  `warn`.
 
 Key counters: `webhook_received_total`, `webhook_rejected_total`, `jobs_enqueued_total`,
 `sync_processed_total{type}`, `rsvp_dispatched_total{status}`, `rsvp_duplicates_skipped_total`,
