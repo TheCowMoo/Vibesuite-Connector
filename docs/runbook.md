@@ -36,6 +36,23 @@
   and `stop_grace_period` together.
 - **Health**: API `/healthz` (liveness) and `/readyz` (Redis); worker metrics server `/healthz` and
   `/readyz` on `METRICS_PORT`. `METRICS_PORT=0` disables the worker endpoints.
+- **Backups**: Redis holds users, workspaces, encrypted credentials and campaign history. Run a
+  nightly snapshot from the host:
+  ```bash
+  0 3 * * * cd /opt/vibesuite && BACKUP_RCLONE_REMOTE=remote:vibesuite-redis \
+    bash ops/backup-redis.sh >> /var/log/vibesuite-backup.log 2>&1
+  ```
+  `ops/backup-redis.sh` runs `BGSAVE`, copies `dump.rdb` out of the container, gzips it, optionally
+  uploads through `rclone` or `scp`, and retains `BACKUP_RETENTION_DAYS` (default 14). Keep the
+  matching `CREDENTIALS_ENCRYPTION_KEY` separately; without it the restored encrypted credentials
+  cannot be read.
+- **Restore**: stop traffic first, then replace the volume:
+  ```bash
+  bash ops/restore-redis.sh /var/backups/vibesuite/redis-YYYYMMDDTHHMMSSZ.rdb.gz
+  ```
+  The script stops the API/worker and Redis, removes the AOF (Redis prefers it over `dump.rdb` when
+  `appendonly yes`), restores the RDB and restarts the services. Everything written after the
+  snapshot is lost. Verify `/readyz`, the workspace switcher, and a recent campaign afterwards.
 - **Connections**: list/create/delete via the dashboard or `/api/connections`.
 - **Watch renewal**: automatic (worker checks daily, renews when within
   `WATCH_RENEWAL_THRESHOLD_DAYS` of expiry). Logs `watch channel renewed`.

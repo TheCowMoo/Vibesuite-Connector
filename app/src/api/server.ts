@@ -5,7 +5,7 @@ import { logger } from '../lib/logger';
 import { redis } from '../queue/connection';
 import { closeQueues } from '../queue/queues';
 
-const app: FastifyInstance = buildApp();
+const app: FastifyInstance = buildApp({ logger });
 let shuttingDown = false;
 
 /**

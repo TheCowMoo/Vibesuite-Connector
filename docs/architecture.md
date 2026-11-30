@@ -808,11 +808,19 @@ worker metrics server also exposes `/readyz` with a Redis ping. `scheduler/handl
 “no overlapping tick / stop waits for the current tick / no unhandled rejection” behaviour; the
 campaign scheduler uses the same handle shape with a `shouldStop` callback.
 
+The API passes the shared pino logger to Fastify. Each request gets a caller-supplied `x-request-id`
+(up to 200 characters) or a UUID; the request serializer strips token/key/secret query values and the
+logger redacts authorization/cookie headers and password/API-key fields. Health and metrics routes use
+`logLevel: 'warn'` so probes do not drown out client traffic.
+
 ## Auth and password resets
 
 Authentication is optional in development (`AUTH_ENABLED=false` by default). **Production is
 fail-closed**: `NODE_ENV=production` refuses to start unless `AUTH_ENABLED=true`,
-`CREDENTIALS_ENCRYPTION_KEY` is at least 32 characters, and `OAUTH_BASE_URL` uses `https://`. When auth
+`CREDENTIALS_ENCRYPTION_KEY` is at least 32 characters, and `OAUTH_BASE_URL` uses `https://`.
+Responses carry a self-only CSP, `X-Frame-Options: DENY` and `nosniff`; nginx terminates TLS and
+adds HSTS. A cookie-authenticated unsafe request whose `Origin`/`Referer` is not the public origin is
+rejected with `403`, on top of `SameSite=Lax`. When auth
 is on, every `/api/*` route is
 deny-by-default except the allowlist in `lib/authPaths.ts`; the SPA shell and static assets stay public
 so the login view can render.

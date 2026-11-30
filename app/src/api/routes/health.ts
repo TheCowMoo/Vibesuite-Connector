@@ -2,9 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import { redis } from '../../queue/connection';
 
 export async function healthRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/healthz', async () => ({ status: 'ok' }));
+  // Health probes should not flood the request log.
+  app.get('/healthz', { logLevel: 'warn' }, async () => ({ status: 'ok' }));
 
-  app.get('/readyz', async (_req, reply) => {
+  app.get('/readyz', { logLevel: 'warn' }, async (_req, reply) => {
     try {
       await redis.ping();
       reply.send({ status: 'ready' });

@@ -414,6 +414,24 @@ The worker metrics server exposes `/healthz` and `/readyz` (Redis ping); compose
 `/healthz`. Setting `METRICS_PORT=0` disables the worker health endpoint, so remove the worker
 healthcheck if you disable it.
 
+### Edge rate limits
+
+Nginx applies a per-IP budget of 30 requests/second with a 120-request burst to the general site,
+and 2 requests/second with a 5-request burst to `/api/ai/*`, `/api/advisor/*`,
+`/api/campaigns/:id/test-copy` and `/api/campaigns/:id/copy-suggestions`. The Google push endpoint
+and health probes are deliberately outside the general limit. A burst over the limit receives `429`.
+Tune the `limit_req_zone` values in `nginx/conf.d/default.conf` for your traffic; the app's own
+login/reset/signup limits remain in place.
+
+### Request logging
+
+The API logs one structured line per request through the shared pino logger. A caller-supplied
+`x-request-id` is reused when it is 200 characters or shorter; otherwise a UUID is generated. The
+request serializer redacts `authorization`/`cookie` headers and `token`, `key` and `secret` query
+values, and the logger redacts password/API-key/secret fields. Health and metrics probes are logged
+at `warn` so container healthchecks do not flood the log. Set `LOG_LEVEL=debug` temporarily when
+diagnosing a client issue.
+
 ### Roles (per workspace)
 
 | Role | Can do |
@@ -521,6 +539,12 @@ PASSWORD_RESET_TTL_MINUTES=30
 ### Notes
 
 - Sessions live in Redis (`auth:session:*`) and are issued as an httpOnly `SameSite=Lax` cookie; only the token's SHA-256 is stored.
+- Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a strict
+  `Content-Security-Policy` (self-only scripts, no framing) and `Permissions-Policy`. Nginx adds
+  HSTS and hides the server version.
+- Cookie-authenticated `POST`/`PUT`/`PATCH`/`DELETE` requests must carry a same-origin `Origin`
+  (or `Referer`); the CSRF guard rejects mismatches with `403`. Public webhook/token requests do not
+  carry a session cookie and are skipped.
 - `/webhooks/google/calendar`, `/webhooks/signup`, `/signup`, `/api/auth/signup-info`, `/api/auth/accept-signup` and `/oauth/**` **must remain public** — they are allowlisted in `app/src/lib/authPaths.ts`. If RSVP sync or webhook-issued signups break right after enabling auth, check that first.
 - Login attempts are rate-limited (10 per 15 min per email+IP); forgot-password requests are limited to
   5 per 15 min per email+IP, and reset attempts to 10 per 15 min per token.

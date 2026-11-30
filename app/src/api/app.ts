@@ -1,7 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { randomUUID } from 'node:crypto';
+import Fastify, {
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+  type FastifyServerOptions,
+} from 'fastify';
 import fastifyStatic from '@fastify/static';
+import { env } from '../config/env';
+import { logger as rootLogger } from '../lib/logger';
 import { webhookRoutes } from './routes/webhook';
 import { signupRoutes } from './routes/signups';
 import { healthRoutes } from './routes/health';
@@ -19,6 +27,8 @@ import { sessionRoutes } from './routes/sessions';
 import { videoRoutes } from './routes/video';
 import { errorHandler } from './middleware/errorHandler';
 import { registerAuth } from './middleware/requireAuth';
+import { registerSecurityHeaders } from './middleware/securityHeaders';
+import { registerCsrfGuard } from './middleware/csrf';
 import { authRoutes } from './routes/auth';
 import { workspaceRoutes } from './routes/workspaces';
 import { teamRoutes } from './routes/team';
@@ -30,21 +40,50 @@ import { deliverabilityRoutes } from './routes/deliverability';
 
 const MAX_REQUEST_BODY_BYTES = 25 * 1024 * 1024;
 
-export function buildApp(): FastifyInstance {
-  const app = Fastify({ logger: false, bodyLimit: MAX_REQUEST_BODY_BYTES });
+export interface BuildAppOptions {
+  /** The API entrypoint passes the shared pino logger; tests keep the default quiet. */
+  logger?: boolean | typeof rootLogger;
+}
+
+export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
+  const app = Fastify({
+    logger: options.logger ?? false,
+    bodyLimit: MAX_REQUEST_BODY_BYTES,
+    genReqId: (req) => {
+      const header = req.headers['x-request-id'];
+      // Keep caller-supplied ids to a safe header/log charset; never echo arbitrary bytes.
+      if (typeof header === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(header)) return header;
+      return randomUUID();
+    },
+    // A concrete pino instance narrows Fastify's logger generic; routes accept the base
+    // FastifyInstance shape, so pin the options type here.
+  } as FastifyServerOptions);
 
   app.setErrorHandler(errorHandler);
 
+  // Set hardening headers before any route can reject the request.
+  registerSecurityHeaders(app);
+  // Echo the request id so a client can quote it when reporting a problem.
+  app.addHook('onSend', async (req, reply, payload) => {
+    reply.header('X-Request-Id', req.id);
+    return payload;
+  });
+  // Second CSRF layer for cookie-authenticated writes (no-op unless AUTH_ENABLED=true).
+  registerCsrfGuard(app);
   // Deny-by-default API auth (no-op unless AUTH_ENABLED=true).
   registerAuth(app);
 
   const publicDir = path.resolve(__dirname, '..', '..', 'public');
   void app.register(fastifyStatic, { root: publicDir, prefix: '/static/' });
 
+  // Production reads the shell once at boot; development keeps live-reload behaviour.
+  const spaHtml =
+    env.NODE_ENV === 'development' ? null : fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
+
   // Control panel (single page). `/invite` serves the same shell so invite
   // links resolve; the client reads ?token= and shows the accept-invite view.
   const serveSpa = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    const html = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
+    const html = spaHtml ?? fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
     reply.header('Content-Type', 'text/html; charset=utf-8');
     // Token-bearing pages must never leak the token through Referer or a shared cache.
     const pathname = req.url.split('?')[0];
