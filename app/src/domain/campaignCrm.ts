@@ -4,6 +4,7 @@ import { crmPersonKey, type CampaignCrmNote, type FollowUpStatus } from './campa
 import { normalizeRsvp, type RsvpStatus } from './campaignStats';
 import { variantRank } from './campaignVariants';
 import type { RsvpHistoryEntry } from './rsvpHistory';
+import type { GhlSyncEntry } from './ghlSyncLog';
 import type { ZoomBehavior } from './zoomBehavior';
 
 export type CrmSendStatus = 'sent' | 'pending' | 'failed' | 'walk_in';
@@ -47,6 +48,8 @@ export interface CampaignCrmRow {
   verification?: CampaignCrmVerification;
   rsvp: CrmRsvp;
   rsvpHistory: RsvpHistoryEntry[];
+  /** Each time a reply was passed to GoHighLevel, and whether it worked. */
+  ghlSync?: GhlSyncEntry[];
   zoom: CrmZoomResult;
   joinedAt?: string;
   leftAt?: string;
@@ -103,6 +106,8 @@ export interface CampaignCrmBuildInput {
   notes?: Record<string, CampaignCrmNote>;
   /** `${connectionId}|${eventId}` -> email -> history. */
   history?: Record<string, Record<string, RsvpHistoryEntry[]>>;
+  /** Same keys as `history`. */
+  ghlSync?: Record<string, Record<string, GhlSyncEntry[]>>;
   connectionNames?: Record<string, string>;
   /** Normalized email -> pre-send GHL verification result. */
   verificationByEmail?: Record<string, CampaignCrmVerification>;
@@ -254,6 +259,9 @@ export function buildCampaignCrm(input: CampaignCrmBuildInput): CampaignCrmBuild
     const historyEntries = rec.eventId
       ? history[historyKey(rec.connectionId, rec.eventId)]?.[email] ?? []
       : [];
+    const ghlEntries = rec.eventId
+      ? input.ghlSync?.[historyKey(rec.connectionId, rec.eventId)]?.[email] ?? []
+      : [];
 
     rows.push({
       key,
@@ -274,6 +282,7 @@ export function buildCampaignCrm(input: CampaignCrmBuildInput): CampaignCrmBuild
         : {}),
       rsvp,
       rsvpHistory: historyEntries,
+      ...(ghlEntries.length ? { ghlSync: ghlEntries } : {}),
       zoom,
       joinedAt: person?.joinedAt,
       leftAt: person?.leftAt,

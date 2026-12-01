@@ -439,6 +439,28 @@
       </div>
     </div>
 
+    <h2 class="section-title">Weekly results email</h2>
+    <div class="card" id="digestCard">
+      <p class="muted" style="margin-top:0">Once a week, view-only members get a short email with the last 7 days: invitations sent, replies, call attendance and the top campaigns. They don't need to sign in to see how things are going. It's sent through the system email above.</p>
+      <div class="field"><label class="daychk"><input type="checkbox" id="digestEnabled" /><span>Send the weekly results email</span></label></div>
+      <div class="sender__grid">
+        <label class="field"><span class="field__label">Day</span>
+          <select id="digestWeekday">
+            <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
+            <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option>
+          </select>
+        </label>
+        <label class="field"><span class="field__label">From</span><select id="digestHour"></select></label>
+        <label class="field"><span class="field__label">Time zone</span><input id="digestTz" placeholder="Asia/Manila" list="digestTzList" /><datalist id="digestTzList"></datalist></label>
+      </div>
+      <div class="field"><label class="daychk"><input type="checkbox" id="digestIncludeAdmins" /><span>Also send it to owners and admins</span></label></div>
+      <p class="muted" id="digestRecipients"></p>
+      <div class="conn__actions">
+        <button class="btn btn--ghost btn--sm" id="digestTest">Send this week's email to me</button>
+        <button class="btn btn--primary btn--sm" id="digestSave">Save</button>
+      </div>
+    </div>
+
     <h2 class="section-title">Recent activity</h2>
     <div class="table-scroll" id="teamAudit"></div>
   </section>
@@ -1421,6 +1443,11 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="/static/friendlyError.js"></script>
+<script src="/static/formatDate.js"></script>
+<script src="/static/campaignSummary.js"></script>
+<script src="/static/fieldErrors.js"></script>
+<script src="/static/contactTimeline.js"></script>
+<script src="/static/campaignText.js"></script>
 <script src="/static/rateTone.js"></script>
 <script src="/static/rsvpChart.js"></script>
 <script src="/static/app.js"></script>

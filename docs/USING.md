@@ -75,6 +75,11 @@ invitations, documents, AI/Zoom settings and reporting are invisible to every ot
 - **Guessed links never cross clients.** Opening another workspace's account, list, campaign or call
   id returns “not found”, even if you are signed in to the panel.
 - **Browser title, logo, accent colour and invite from-name** come from the active workspace.
+- **Weekly results email.** On **Team → Weekly results email**, an admin can send view-only members
+  (and optionally owners/admins) a short weekly email: invitations sent, Yes/Maybe/No, call
+  attendance and the top campaigns for the last 7 days, with a button to open Statistics. Pick the
+  day, hour and time zone; **Send this week's email to me** shows exactly what clients receive. It
+  uses the system email settings on the same page.
 
 ### Workspace settings
 
@@ -560,7 +565,15 @@ yet either way, and every field can still be changed.
 
 ### 2. Start it — the freeze
 
-**Begin sending** (on the card, or automatically at a scheduled time) does four things:
+Pressing **Begin sending** (or **Begin now**) first shows a summary of what is about to happen: who
+(list and groups), how many people, the invitation title and event time, which Google accounts send,
+versions and rounds, the expected finish date, and the stop time. It also warns about anything that
+looks wrong — an event time in the past, sending that finishes after the event starts, a stop time
+that cuts people off, repeat invitations, or a schedule you are about to skip. Nothing is sent until
+you press **Send N invitations**. If nobody is ready to invite, or no account is turned on, the
+summary says so and there is no Send button.
+
+Once confirmed, **Begin sending** (or the scheduler, at a scheduled time) does four things:
 
 1. Freezes the audience from the list's sorted result, minus anyone already invited for that list.
 2. Splits the people across the selected mailboxes by percentage/quota, interleaving them so each mailbox's
@@ -605,7 +618,12 @@ sending**, **Delete**.
   waiting for its next round, or nothing queued) instead of only saying "Sent 0".
 - **End sending** asks for confirmation and tells you how many people will never be invited. It is **not a
   recall**: invitations already delivered stay in people's calendars.
-- **Delete** removes the campaign and its per-recipient history. Use **End** if you only want it to stop.
+- **Delete** asks first, then removes the campaign and its per-recipient history. Use **End** if you
+  only want it to stop.
+
+**Undo.** Deleting a campaign, a contact list or a call hides it straight away and shows an **Undo**
+button for 10 seconds; the delete only happens after that. Closing the page during those 10 seconds
+still completes the delete.
 
 ## How the sending pace actually works
 
@@ -698,8 +716,13 @@ The tab shows 10 people at a time; the full view shows 50. Both use the same row
 | Sent | Delivery state and time |
 | Activity | Call minutes, polls answered, Q&A and registration answers |
 
-Expand a person for campaign facts, RSVP history, the note editor and the same Zoom behavior panel used
-by **Calls**. The five rules that matter:
+Expand a person to see **What happened**, then campaign facts, the note editor and the same Zoom
+behavior panel used by **Calls**. **What happened** is the person's story in order: email check →
+invitation (sent, waiting, or why it didn't go through) → each reply → each GoHighLevel update (contact
+tagged, webhook sent, no matching contact, or the error) → whether they joined the call and for how
+long. It answers "why didn't this person get it?" without digging through logs. GoHighLevel updates
+are recorded from this release on, so older replies show only the reply itself. The five rules that
+matter:
 
 - **Reply and attendance are separate axes.** "Said yes but didn't join" is a real, filterable combination;
   it is not hidden inside a single status. Use **Reply = Yes** + **Zoom = Didn't join**.

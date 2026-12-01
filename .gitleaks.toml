@@ -1,0 +1,15 @@
+title = "Vibesuite secret scan"
+
+# Start from gitleaks' built-in rules.
+[extend]
+useDefault = true
+
+# Fixtures and examples hold fake values on purpose (placeholder tokens, test keys).
+[allowlist]
+description = "Test fixtures and documented placeholders"
+paths = [
+  '''^\.env\.example$''',
+  '''^app/tests/''',
+  '''^app/e2e/''',
+  '''^docs/''',
+]

@@ -292,17 +292,231 @@
     });
   }
 
-  function toast(message, type) {
+  /* ---- Inline field errors ---- */
+
+  /** The `.field` wrapper an input sits in, or the element itself for custom groups. */
+  function fieldWrap(el) {
+    return (el.closest && el.closest('.field')) || el;
+  }
+
+  function clearFieldErrors(root) {
+    $$('.field--error', root || document).forEach(function (w) {
+      w.classList.remove('field--error');
+      var note = w.querySelector(':scope > .field__error');
+      if (note) note.remove();
+    });
+    $$('[aria-invalid="true"]', root || document).forEach(function (el) { el.removeAttribute('aria-invalid'); });
+  }
+
+  /** An input by id, or by `data-f` inside `root` (sender cards repeat the same fields per account). */
+  function findField(id, root) {
+    var el = document.getElementById(id);
+    if (el && (!root || root.contains(el))) return el;
+    return root ? root.querySelector('[data-f="' + id + '"]') : null;
+  }
+
+  /** Mark one input as wrong, with the reason underneath it. */
+  function markFieldError(id, message, root) {
+    var el = findField(id, root);
+    if (!el) return false;
+    var wrap = fieldWrap(el);
+    wrap.classList.add('field--error');
+    el.setAttribute('aria-invalid', 'true');
+    var note = wrap.querySelector(':scope > .field__error');
+    if (!note) {
+      note = document.createElement('span');
+      note.className = 'field__error';
+      note.id = (el.id || id + '_' + Math.random().toString(36).slice(2, 8)) + '__error';
+      note.setAttribute('role', 'alert');
+      wrap.appendChild(note);
+    }
+    note.textContent = message;
+    el.setAttribute('aria-describedby', note.id);
+    return true;
+  }
+
+  /** Client-side check failed: mark the field, focus it, and toast the same words. */
+  function fieldFail(id, message) {
+    clearFieldErrors();
+    markFieldError(id, message);
+    var el = document.getElementById(id);
+    if (el && el.focus) {
+      el.focus({ preventScroll: true });
+      if (el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    toast(message, 'error');
+  }
+
+  /**
+   * Server rejected a form: highlight each field it named. `map` is { "dotted.path": inputId }.
+   * Returns true if at least one field was marked, so the caller can keep the toast short.
+   */
+  function showServerFieldErrors(err, map, root) {
+    clearFieldErrors(root);
+    var r = FieldErrors.resolveFieldErrors(err && err.details, map);
+    r.fields.forEach(function (f) { markFieldError(f.id, f.message, root); });
+    if (r.fields.length) {
+      var first = findField(r.fields[0].id, root);
+      if (first && first.focus) first.focus({ preventScroll: true });
+      if (first && first.scrollIntoView) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      var more = r.fields.length > 1 ? ' (and ' + (r.fields.length - 1) + ' more)' : '';
+      toast(r.fields[0].message.replace(/\.$/, '') + more + ' — see the highlighted field.', 'error');
+      return true;
+    }
+    toast(r.unmatched[0] || (err && err.message) || 'Something went wrong.', 'error');
+    return false;
+  }
+
+  /*
+   * Phone layout for data tables. On narrow screens `.map` tables stack each row into a card
+   * (styles.css), and each cell shows its column name from `data-label`. Tables are rendered as
+   * strings all over the panel, so one observer labels them all instead of every renderer.
+   */
+  function labelTable(table) {
+    var heads = $$('thead th', table).map(function (th) { return th.textContent.trim(); });
+    if (!heads.length) return;
+    $$('tbody tr', table).forEach(function (tr) {
+      var col = 0;
+      Array.prototype.forEach.call(tr.children, function (td) {
+        if (!td.hasAttribute('data-label') && heads[col]) td.setAttribute('data-label', heads[col]);
+        col += Number(td.getAttribute('colspan')) || 1;
+      });
+    });
+    table.classList.add('map--labelled');
+  }
+  var labelQueued = false;
+  function labelTablesSoon() {
+    if (labelQueued) return;
+    labelQueued = true;
+    requestAnimationFrame(function () {
+      labelQueued = false;
+      $$('table.map').forEach(labelTable);
+    });
+  }
+  if (window.MutationObserver) {
+    new MutationObserver(labelTablesSoon).observe(document.body, { childList: true, subtree: true });
+  }
+
+  // Typing in a flagged field clears its flag.
+  document.addEventListener('input', function (e) {
+    var wrap = e.target.closest && e.target.closest('.field--error');
+    if (!wrap) return;
+    wrap.classList.remove('field--error');
+    var note = wrap.querySelector(':scope > .field__error');
+    if (note) note.remove();
+    e.target.removeAttribute('aria-invalid');
+  });
+  document.addEventListener('change', function (e) {
+    var wrap = e.target.closest && e.target.closest('.field--error');
+    if (wrap) {
+      wrap.classList.remove('field--error');
+      var note = wrap.querySelector(':scope > .field__error');
+      if (note) note.remove();
+    }
+  });
+
+  /**
+   * opts.action / opts.onAction — a button in the toast (e.g. Undo); pressing it dismisses the toast.
+   * opts.duration — milliseconds before it goes away (default 3.4 s).
+   */
+  function toast(message, type, opts) {
     type = type || 'info';
+    opts = opts || {};
     var glyph = type === 'success' ? 'check' : (type === 'error' ? 'alert' : 'info');
     var t = document.createElement('div');
     t.className = 'toast toast--' + type;
-    t.innerHTML = icon(glyph) + '<span class="toast__msg"></span>' + '<button class="toast__close" aria-label="Dismiss">' + icon('x') + '</button>';
+    t.innerHTML = icon(glyph) + '<span class="toast__msg"></span>' +
+      (opts.action ? '<button class="toast__action" type="button"></button>' : '') +
+      '<button class="toast__close" aria-label="Dismiss">' + icon('x') + '</button>';
     t.querySelector('.toast__msg').textContent = message;
+    if (opts.action) {
+      var actionBtn = t.querySelector('.toast__action');
+      actionBtn.textContent = opts.action;
+      actionBtn.addEventListener('click', function () {
+        dismissToast(t);
+        if (opts.onAction) opts.onAction();
+      });
+    }
     t.querySelector('.toast__close').addEventListener('click', function () { dismissToast(t); });
     $('#toasts').appendChild(t);
     requestAnimationFrame(function () { t.classList.add('is-visible'); });
-    setTimeout(function () { dismissToast(t); }, 3400);
+    setTimeout(function () { dismissToast(t); }, opts.duration || 3400);
+    return t;
+  }
+
+  /* ---- Undo for deletes ----
+   * The item disappears at once, and the real DELETE goes out only after the Undo window. Leaving
+   * the page inside the window still deletes (keepalive request on pagehide), so nothing a person
+   * removed comes back unexpectedly. */
+
+  var UNDO_MS = 10000;
+  var pendingDeletes = {};
+
+  /** Hide (or show again) whatever `find()` returns; re-run after each re-render. */
+  function setPendingHidden(entry, hidden) {
+    var el = entry.find();
+    if (!el) return;
+    if (hidden) el.setAttribute('data-pending-delete', '');
+    else el.removeAttribute('data-pending-delete');
+  }
+
+  function reapplyPendingDeletes() {
+    Object.keys(pendingDeletes).forEach(function (k) { setPendingHidden(pendingDeletes[k], true); });
+  }
+
+  /**
+   * @param o.key     unique id, e.g. 'campaign:123'
+   * @param o.url     DELETE endpoint
+   * @param o.label   "Campaign “Dec webinar” deleted"
+   * @param o.find    () => the element to hide (looked up again after re-renders)
+   * @param o.done    called after the server confirms
+   */
+  function deleteWithUndo(o) {
+    if (pendingDeletes[o.key]) return;
+    var entry = { url: o.url, find: o.find };
+    pendingDeletes[o.key] = entry;
+    setPendingHidden(entry, true);
+
+    entry.timer = setTimeout(function () {
+      delete pendingDeletes[o.key];
+      api(o.url, { method: 'DELETE' })
+        .then(function () { if (o.done) o.done(); })
+        .catch(function (err) {
+          setPendingHidden(entry, false);
+          toast('Could not delete: ' + err.message, 'error');
+        });
+    }, UNDO_MS);
+
+    toast(o.label, 'success', {
+      action: 'Undo',
+      duration: UNDO_MS,
+      onAction: function () {
+        if (!pendingDeletes[o.key]) return;
+        clearTimeout(entry.timer);
+        delete pendingDeletes[o.key];
+        setPendingHidden(entry, false);
+        toast('Restored', 'info');
+      }
+    });
+  }
+
+  function pendingDeleteCard(action, id) {
+    var btn = document.querySelector('[data-action="' + action + '"][data-id="' + CSS.escape(id) + '"]');
+    return btn ? btn.closest('.conn, .card, tr') : null;
+  }
+
+  window.addEventListener('pagehide', function () {
+    Object.keys(pendingDeletes).forEach(function (k) {
+      var entry = pendingDeletes[k];
+      clearTimeout(entry.timer);
+      try { fetch(entry.url, { method: 'DELETE', keepalive: true, credentials: 'same-origin' }); } catch (e) { /* best effort */ }
+      delete pendingDeletes[k];
+    });
+  });
+  if (window.MutationObserver) {
+    new MutationObserver(function () {
+      if (Object.keys(pendingDeletes).length) reapplyPendingDeletes();
+    }).observe(document.body, { childList: true, subtree: true });
   }
   function dismissToast(t) {
     t.classList.remove('is-visible');
@@ -573,8 +787,8 @@
       ['Webhook — Yes', webhooks.yes || '—'],
       ['Webhook — Maybe', webhooks.maybe || '—'],
       ['Webhook — No', webhooks.no || '—'],
-      ['Watch expires', c.watchExpiresAt ? new Date(c.watchExpiresAt).toLocaleString() : '—'],
-      ['Created', new Date(c.createdAt).toLocaleString()]
+      ['Watch expires', c.watchExpiresAt ? fullDate(c.watchExpiresAt) : '—'],
+      ['Created', fullDate(c.createdAt)]
     ];
     $('#detailBody').innerHTML =
       '<div class="detail__head">' + esc(c.name) + ' ' + statusChip(c.status) + '</div>' +
@@ -1327,17 +1541,7 @@
     return '<span class="chip chip--neutral">' + esc(status) + '</span>';
   }
 
-  function relativeTime(ts) {
-    var s = Math.round((Date.now() - ts) / 1000);
-    if (s < 60) return 'just now';
-    var m = Math.round(s / 60);
-    if (m < 60) return m + ' min ago';
-    var h = Math.round(m / 60);
-    if (h < 24) return h + ' hr ago';
-    var d = Math.round(h / 24);
-    if (d < 30) return d + ' day' + (d === 1 ? '' : 's') + ' ago';
-    return new Date(ts).toLocaleDateString();
-  }
+  function relativeTime(ts) { return CampaignText.timeAgo(ts, Date.now(), FormatDate.formatDate); }
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
@@ -1886,7 +2090,7 @@
         '<td>' + esc(inviteAccountLabel(inv)) + '</td>' +
         '<td>' + inv.recipientCount + '</td>' +
         '<td>' + inviteChip(inv.status) + err + '</td>' +
-        '<td title="' + esc(new Date(inv.createdAt).toLocaleString()) + '">' + relativeTime(inv.createdAt) + '</td>' +
+        '<td title="' + esc(fullDate(inv.createdAt)) + '">' + relativeTime(inv.createdAt) + '</td>' +
         '<td>' + links + ' <button class="btn btn--ghost btn--sm" data-action="deleteInvite" data-id="' + esc(inv.id) + '" aria-label="Delete invite record">Delete</button></td>' +
         '</tr>';
     }).join('');
@@ -2178,7 +2382,7 @@
           '<div class="conn__head"><span class="conn__name">' + esc(s.title) + '</span>' + sessionChip(s.status) + '</div>' +
           '<div class="conn__meta">' +
             '<span class="conn__cal">' + icon('video') + esc(providerLabel(s.provider)) + ' ' + esc(s.sessionType || 'meeting') + ' · ' + esc(s.externalId) + '</span>' +
-            badge(new Date(s.startTime).toLocaleString()) +
+            badge(prettyDateZ(s.startTime)) +
             badge(sessionActionConnection(s)
               ? 'Actions: ' + sessionActionConnection(s).name
               : (hasSessionResultWebhooks(s) ? 'Post-call webhooks' : 'No action account')) +
@@ -2574,7 +2778,7 @@
     };
     var meta = [
       providerLabel(session.provider) + ' ' + (session.sessionType || 'meeting'),
-      new Date(session.startTime).toLocaleString() + ' – ' + new Date(session.endTime).toLocaleTimeString()
+      FormatDate.formatRange(session.startTime, session.endTime, { zone: true })
     ];
     if (session.externalId) meta.push('ID ' + session.externalId);
     if (attendance && attendance.invitedSource) {
@@ -3234,9 +3438,15 @@
     if (btn.dataset.action === 'syncSession') syncSession(id);
     else if (btn.dataset.action === 'openSession') openSession(id);
     else if (btn.dataset.action === 'deleteSession') {
-      confirmDialog('Delete session?', 'The session and its attendance report will be removed.', 'Delete').then(function (ok) {
+      confirmDialog('Delete this call?', 'The call and its attendance report will be removed. You can undo for a few seconds.', 'Delete').then(function (ok) {
         if (!ok) return;
-        api('/api/sessions/' + id, { method: 'DELETE' }).then(function () { toast('Session deleted', 'success'); loadAttendance(); }).catch(function (err) { toast(err.message, 'error'); });
+        deleteWithUndo({
+          key: 'session:' + id,
+          url: '/api/sessions/' + encodeURIComponent(id),
+          label: 'Call deleted',
+          find: function () { return pendingDeleteCard('deleteSession', id); },
+          done: loadAttendance
+        });
       });
     }
   });
@@ -4809,9 +5019,15 @@
     else if (btn.dataset.action === 'sendInvite') goToInvite(id);
     else if (btn.dataset.action === 'viewResult') viewListResult(id);
     else if (btn.dataset.action === 'deleteList') {
-      confirmDialog('Delete list?', 'This list and its groups will be removed.', 'Delete').then(function (ok) {
+      confirmDialog('Delete list?', 'This list and its groups will be removed. You can undo for a few seconds.', 'Delete').then(function (ok) {
         if (!ok) return;
-        api('/api/lists/' + id, { method: 'DELETE' }).then(function () { toast('List deleted', 'success'); loadLists(); }).catch(function (err) { toast(err.message, 'error'); });
+        deleteWithUndo({
+          key: 'list:' + id,
+          url: '/api/lists/' + encodeURIComponent(id),
+          label: 'List deleted',
+          find: function () { return pendingDeleteCard('deleteList', id); },
+          done: loadLists
+        });
       });
     }
   });
@@ -5017,7 +5233,12 @@
     if (!e.target.closest('.menu-wrap')) closeAllMenus();
   });
 
-  function confirmDialog(title, message, okLabel) {
+  /**
+   * opts.html — trusted markup for the body instead of plain text (callers escape their values).
+   * opts.tone — 'danger' (default) or 'primary'. An empty okLabel shows only a Close button.
+   */
+  function confirmDialog(title, message, okLabel, opts) {
+    opts = opts || {};
     return new Promise(function (resolve) {
       var old = $('#confirmBackdrop');
       if (old) old.remove();
@@ -5030,13 +5251,17 @@
           '<p class="confirm__msg"></p>' +
           '<div class="modal__foot"><span class="spacer"></span>' +
             '<button class="btn btn--ghost" id="confirmCancel">Cancel</button>' +
-            '<button class="btn btn--danger" id="confirmOk"></button>' +
+            '<button class="btn btn--' + (opts.tone === 'primary' ? 'primary' : 'danger') + '" id="confirmOk"></button>' +
           '</div>' +
         '</div>';
       document.body.appendChild(bd);
       bd.querySelector('#confirmTitle').textContent = title;
-      bd.querySelector('.confirm__msg').textContent = message;
-      bd.querySelector('#confirmOk').textContent = okLabel || 'Delete';
+      var msgEl = bd.querySelector('.confirm__msg');
+      if (opts.html) msgEl.outerHTML = '<div class="confirm__msg">' + opts.html + '</div>';
+      else msgEl.textContent = message;
+      var okBtn = bd.querySelector('#confirmOk');
+      if (okLabel === '') { okBtn.hidden = true; bd.querySelector('#confirmCancel').textContent = 'Close'; }
+      else okBtn.textContent = okLabel || 'Delete';
       var done = function (val) {
         closeModal('confirmBackdrop');
         setTimeout(function () { bd.remove(); }, 180);
@@ -5084,6 +5309,24 @@
   var VIEWER_HIDDEN_VIEWS = { invites: true, connections: true, lists: true, knowledge: true, settings: true };
   function homeView() {
     return isViewer() ? 'stats' : 'campaigns';
+  }
+
+  /**
+   * A `?view=stats` link (the weekly results email uses one) opens that page once, then the
+   * parameter is dropped so a reload goes back to the normal home page. showView still applies
+   * the role rules, so a link cannot open a page the person may not see.
+   */
+  function linkedView() {
+    var params;
+    try { params = new URLSearchParams(window.location.search); } catch (e) { return ''; }
+    var view = params.get('view') || '';
+    if (!view || !/^[a-z-]+$/.test(view) || !document.getElementById('view-' + view)) return '';
+    params.delete('view');
+    var rest = params.toString();
+    try {
+      history.replaceState(null, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash);
+    } catch (e) { /* ignore */ }
+    return view;
   }
 
   function isOwner() {
@@ -5176,7 +5419,7 @@
     }
     loadCatalog();
     load();
-    showView(homeView());
+    showView(linkedView() || homeView());
     if (authState.enabled && authState.authenticated && !authState.workspace) openWorkspaceCreate();
   }
 
@@ -5425,7 +5668,7 @@
       reset: 'Set a new password'
     };
     var signupExpiry = signupInfo && signupInfo.expiresAt
-      ? new Date(signupInfo.expiresAt).toLocaleString()
+      ? fullDate(signupInfo.expiresAt)
       : '';
     var subs = {
       login: 'Welcome back.',
@@ -5656,6 +5899,7 @@
         renderTeamAudit(d.audit || []);
         document.getElementById('teamWebhookUrl').value = (d.settings && d.settings.inviteWebhookUrl) || '';
         loadSystemEmail();
+        loadDigest();
       })
       .catch(function (e) {
         document.getElementById('teamMembers').innerHTML = '<div class="card"><p class="muted">' + esc(e.message) + '</p></div>';
@@ -5796,7 +6040,7 @@
           '<div class="conn__head"><span class="conn__name">' + esc(u.name) + (me ? ' <span class="muted" style="font-size:0.8rem">(you)</span>' : '') + '</span>' +
             roleChip(u.role) + (u.status === 'disabled' ? '<span class="chip chip--danger">disabled</span>' : '') + '</div>' +
           '<div class="conn__meta"><span>' + esc(u.email) + '</span>' +
-            badge('Last login: ' + (u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : 'never')) + '</div>' +
+            badge('Last login: ' + (u.lastLoginAt ? prettyDate(u.lastLoginAt) : 'never')) + '</div>' +
         '</div>' +
         '<div class="conn__actions">' +
           (manageable
@@ -5890,7 +6134,7 @@
         '<div class="conn__main">' +
           '<div class="conn__head"><span class="conn__name">' + esc(i.email) + '</span>' + roleChip(i.role) + '</div>' +
           '<div class="conn__meta"><span>Invited by ' + esc(i.invitedBy) + '</span>' +
-            badge('Expires ' + new Date(i.expiresAt).toLocaleDateString()) + '</div>' +
+            badge('Expires ' + FormatDate.formatDate(i.expiresAt)) + '</div>' +
           '<div class="invite-link"><input readonly value="' + esc(i.inviteUrl) + '" aria-label="Invite link" />' +
             '<button class="btn btn--ghost btn--sm" data-action="copyInvite" data-url="' + esc(i.inviteUrl) + '">Copy</button></div>' +
         '</div>' +
@@ -5910,7 +6154,7 @@
     }
     el.innerHTML = '<table class="map" aria-label="Activity"><thead><tr><th>When</th><th>What</th><th>Who</th><th>Detail</th></tr></thead><tbody>' +
       events.map(function (e) {
-        return '<tr><td title="' + esc(new Date(e.at).toLocaleString()) + '">' + relativeTime(e.at) + '</td>' +
+        return '<tr><td title="' + esc(fullDate(e.at)) + '">' + relativeTime(e.at) + '</td>' +
           '<td>' + esc(e.action) + '</td><td>' + esc(e.actor || '—') + '</td><td>' + esc(e.detail || '—') + '</td></tr>';
       }).join('') + '</tbody></table>';
   }
@@ -6051,6 +6295,76 @@
       .then(function (r) {
         document.getElementById('teamWebhookStatus').textContent = r.ok ? 'Test delivered.' : 'Test failed — ' + (r.detail || 'unknown');
         toast(r.ok ? 'Webhook test OK' : 'Webhook test failed', r.ok ? 'success' : 'error');
+      })
+      .catch(function (e) { toast(e.message, 'error'); });
+  });
+
+  /* ---- Weekly results email ---- */
+
+  (function initDigestControls() {
+    var hour = document.getElementById('digestHour');
+    for (var h = 0; h < 24; h++) {
+      var label = (h % 12 === 0 ? 12 : h % 12) + ':00 ' + (h < 12 ? 'AM' : 'PM');
+      hour.insertAdjacentHTML('beforeend', '<option value="' + h + '">' + label + '</option>');
+    }
+    var zones = [];
+    try { zones = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : []; } catch (e) { zones = []; }
+    document.getElementById('digestTzList').innerHTML = zones.map(function (z) {
+      return '<option value="' + esc(z) + '"></option>';
+    }).join('');
+  })();
+
+  function renderDigestRecipients(list) {
+    var el = document.getElementById('digestRecipients');
+    if (!list || !list.length) {
+      el.textContent = 'Nobody would get it yet: invite a client as View only, or tick "Also send it to owners and admins".';
+      return;
+    }
+    el.textContent = 'Goes to ' + list.length + (list.length === 1 ? ' person: ' : ' people: ') +
+      list.slice(0, 5).join(', ') + (list.length > 5 ? ' and ' + (list.length - 5) + ' more' : '') + '.';
+  }
+
+  function loadDigest() {
+    return api('/api/team/digest')
+      .then(function (d) {
+        var s = d.settings || {};
+        document.getElementById('digestEnabled').checked = !!s.enabled;
+        document.getElementById('digestWeekday').value = String(s.weekday === undefined ? 1 : s.weekday);
+        document.getElementById('digestHour').value = String(s.hour === undefined ? 9 : s.hour);
+        var tz = s.timeZone;
+        if (!tz || (tz === 'UTC' && !s.enabled)) {
+          try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { tz = 'UTC'; }
+        }
+        document.getElementById('digestTz').value = tz;
+        document.getElementById('digestIncludeAdmins').checked = !!s.includeAdmins;
+        renderDigestRecipients(d.recipients);
+      })
+      .catch(function (e) { document.getElementById('digestRecipients').textContent = e.message; });
+  }
+
+  document.getElementById('digestSave').addEventListener('click', function () {
+    var body = {
+      enabled: document.getElementById('digestEnabled').checked,
+      weekday: Number(document.getElementById('digestWeekday').value),
+      hour: Number(document.getElementById('digestHour').value),
+      timeZone: document.getElementById('digestTz').value.trim() || 'UTC',
+      includeAdmins: document.getElementById('digestIncludeAdmins').checked
+    };
+    withBusy(this, api('/api/team/digest', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }))
+      .then(function (r) {
+        renderDigestRecipients(r.recipients);
+        toast(body.enabled ? 'Weekly results email is on' : 'Weekly results email is off', 'success');
+      })
+      .catch(function (e) {
+        if (e.details) showServerFieldErrors(e, { weekday: 'digestWeekday', hour: 'digestHour', timeZone: 'digestTz' }, document.getElementById('digestCard'));
+        else toast(e.message, 'error');
+      });
+  });
+
+  document.getElementById('digestTest').addEventListener('click', function () {
+    withBusy(this, api('/api/team/digest/test', { method: 'POST' }))
+      .then(function (r) {
+        toast(r.ok ? 'Sent to ' + r.to : 'Could not send: ' + (r.detail || 'check the system email settings above'), r.ok ? 'success' : 'error');
       })
       .catch(function (e) { toast(e.message, 'error'); });
   });
@@ -6298,6 +6612,24 @@
     return body;
   }
 
+  /** Server validation paths → `data-f` inputs on a sender card. */
+  var SENDER_FIELD_MAP = {
+    mode: 'mode',
+    dailyCap: 'dailyCap',
+    minDelayMs: 'minDelayMs',
+    sendingDomain: 'sendingDomain',
+    dkimSelector: 'dkimSelector',
+    'window.startHour': 'winStart',
+    'window.endHour': 'winEnd',
+    'window.timeZone': 'winTz',
+    window: 'winStart',
+    'ramp.startDailyCap': 'rampStart',
+    'ramp.incrementPerDay': 'rampInc',
+    'ramp.maxDailyCap': 'rampMax',
+    'ramp.startDate': 'rampStartDate',
+    ramp: 'rampStart'
+  };
+
   document.getElementById('sendersList').addEventListener('change', function (e) {
     var sel = e.target.closest('[data-f="mode"]');
     if (!sel) return;
@@ -6315,7 +6647,10 @@
     if (btn.dataset.action === 'saveSender' && card) {
       withBusy(btn, api('/api/senders/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(readSenderCard(card)) }))
         .then(function () { toast('Saved', 'success'); loadSenders(); })
-        .catch(function (err) { toast(err.message, 'error'); });
+        .catch(function (err) {
+          if (err.details) showServerFieldErrors(err, SENDER_FIELD_MAP, card);
+          else toast(err.message, 'error');
+        });
     } else if (btn.dataset.action === 'sendNowSender') {
       withBusy(btn, api('/api/senders/' + id + '/send-now', { method: 'POST' }))
         .then(function (r) {
@@ -6631,58 +6966,17 @@
    * `share` is a relative weight, so old campaigns stored as 1 / 2 / 1 still describe
    * 25 / 50 / 25. Kept in step with `sharePercents()` on the server.
    */
-  function campSharePercents(senders) {
-    var active = (senders || []).filter(function (s) { return s && s.enabled; });
-    var out = {};
-    if (!active.length) return out;
-    var weights = active.map(function (s) {
-      var n = Number(s.share);
-      return Number.isFinite(n) ? Math.max(0, n) : 1;
-    });
-    if (!weights.some(function (w) { return w > 0; })) {
-      weights = active.map(function () { return 1; });
-    }
-    var sum = weights.reduce(function (a, w) { return a + w; }, 0);
-    var raw = weights.map(function (w) { return (w / sum) * 100; });
-    var whole = raw.map(function (v) { return Math.floor(v); });
-    var left = 100 - whole.reduce(function (a, n) { return a + n; }, 0);
-    var order = raw.map(function (v, i) { return { i: i, frac: v - Math.floor(v) }; })
-      .filter(function (item) { return weights[item.i] > 0; })
-      .sort(function (a, b) { return b.frac - a.frac || a.i - b.i; });
-    for (var k = 0; left > 0 && order.length; k++) {
-      whole[order[k % order.length].i] += 1;
-      left -= 1;
-    }
-    active.forEach(function (s, i) { out[s.connectionId] = whole[i]; });
-    return out;
-  }
+  function campSharePercents(senders) { return CampaignText.sharePercents(senders); }
 
-  function splitLabel(senders) {
-    var active = (senders || []).filter(function (s) { return s && s.enabled; });
-    if (!active.length) return 'no sending accounts';
-    if (active.length === 1) return 'one account';
-    var percents = campSharePercents(senders);
-    var values = active.map(function (s) { return percents[s.connectionId] || 0; });
-    // A three-way equal split rounds to 34 / 33 / 33; one point of spread is still even.
-    if (Math.min.apply(null, values) > 0 && Math.max.apply(null, values) - Math.min.apply(null, values) <= 1) {
-      return 'split evenly';
-    }
-    return values.length <= 3 ? 'custom split ' + values.join(' / ') : 'custom split';
-  }
+  function splitLabel(senders) { return CampaignText.splitLabel(senders); }
 
-  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-  function prettyDate(value) {
-    // Accepts an ISO/date string *or* an epoch number. `Date.parse(String(1759…))` is NaN, which used
-    // to make "Stop by …" chips print a raw timestamp.
-    var t = typeof value === 'number' ? value : Date.parse(String(value || ''));
-    if (!t) return String(value || '');
-    var d = new Date(t);
-    var out = DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
-    if (d.getHours() || d.getMinutes()) out += ', ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-    return out;
-  }
+  // Accepts an ISO/date string *or* an epoch number: "Tue 3 Dec, 2:00 PM". See formatDate.js.
+  function prettyDate(value) { return FormatDate.formatDateTime(value); }
+  /** Same, plus the viewer's time zone — for moments people plan around (event start, sends, stops). */
+  function prettyDateZ(value) { return FormatDate.formatDateTime(value, { zone: true }); }
+  /** Exact timestamp for tooltips and detail rows, always with the time and zone. */
+  function fullDate(value) { return FormatDate.formatDateTime(value, { zone: true, time: 'always' }); }
 
   /* Plain words for the short status codes the server sends back. */
   var REASON_LABELS = {
@@ -6857,14 +7151,14 @@
           '<div class="conn__head"><span class="conn__name">' + esc(c.name) + '</span>' + campStatusChip(c.status) +
             '<span class="chip chip--neutral">' + esc(splitLabel(c.senders)) + '</span>' +
             (c.zoomUserId ? '<span class="chip chip--neutral">Zoom: ' + esc(zoomAccountLabel(c.zoomUserId)) + '</span>' : '') +
-            (c.sendByAt ? '<span class="chip chip--neutral">Stop by ' + esc(prettyDate(c.sendByAt)) + '</span>' : '') +
-            (c.nextBatchAt ? '<span class="chip chip--neutral">Next round ' + esc(prettyDate(c.nextBatchAt)) + '</span>' : '') +
+            (c.sendByAt ? '<span class="chip chip--neutral">Stop by ' + esc(prettyDateZ(c.sendByAt)) + '</span>' : '') +
+            (c.nextBatchAt ? '<span class="chip chip--neutral">Next round ' + esc(prettyDateZ(c.nextBatchAt)) + '</span>' : '') +
             (c.copyVariants && c.copyVariants.length > 1
               ? '<span class="chip chip--neutral">Copy ' + esc(c.copyVariants.map(function (v) { return v.id; }).join('/')) + '</span>'
               : '') +
             (counts.failed ? '<span class="chip chip--danger">' + counts.failed + " didn't go through</span>" : '') + '</div>' +
           '<div class="conn__meta"><span class="conn__cal">' + icon('calendar') + esc(campListName(c.listId)) + '</span>' +
-            '<span class="conn__cal">' + esc(prettyDate(c.event.start)) + '</span></div>' +
+            '<span class="conn__cal">' + esc(prettyDateZ(c.event.start)) + '</span></div>' +
           '<div class="gauge"><div class="gauge__bar"><span style="width:' + done + '%"></span></div>' +
             '<div class="gauge__label">Sent <strong>' + counts.sent + '</strong> of ' + counts.total +
               ' · ' + counts.pending + ' still waiting · ' + mailboxes + ' ' + (mailboxes === 1 ? 'account' : 'accounts') + '</div></div>' +
@@ -6897,22 +7191,7 @@
     return Number.isNaN(t) ? null : t;
   }
 
-  function relativeTimeLabel(ts) {
-    var diff = ts - Date.now();
-    var minutes = Math.round(Math.abs(diff) / 60000);
-    if (minutes < 1) return 'now';
-
-    var text;
-    if (minutes < 60) text = minutes + (minutes === 1 ? ' minute' : ' minutes');
-    else if (minutes < 1440) {
-      var hours = Math.round(minutes / 60);
-      text = hours + (hours === 1 ? ' hour' : ' hours');
-    } else {
-      var days = Math.round(minutes / 1440);
-      text = days + (days === 1 ? ' day' : ' days');
-    }
-    return diff > 0 ? 'in ' + text : text + ' ago';
-  }
+  function relativeTimeLabel(ts) { return CampaignText.timeFromNow(ts); }
 
   function refreshTimeHints() {
     TIME_HINT_IDS.forEach(function (id) {
@@ -6920,7 +7199,7 @@
       var hint = document.querySelector('[data-hint-for="' + id + '"]');
       if (!input || !hint) return;
       var ts = parseTimeInput(input.value);
-      hint.textContent = ts === null ? '' : prettyDate(ts) + ' · ' + relativeTimeLabel(ts);
+      hint.textContent = ts === null ? '' : prettyDateZ(ts) + ' · ' + relativeTimeLabel(ts);
     });
   }
 
@@ -7285,32 +7564,13 @@
   }
 
   /* ---- Sending in rounds: one plain-language description shared by the builder, the modal and the detail view ---- */
-  var ROUNDS_OFF_TEXT = 'Off: each account sends up to its Max per day, every day, until everyone is invited.';
+  var ROUNDS_OFF_TEXT = CampaignText.ROUNDS_OFF_TEXT;
 
-  function roundsSizeLabel(mode, variants) {
-    if (variants <= 1) return 'People per account, each round';
-    return mode === 'per_variant' ? 'People per version, each round' : 'People per account, each round (all versions)';
-  }
+  function roundsSizeLabel(mode, variants) { return CampaignText.roundsSizeLabel(mode, variants); }
 
-  function roundsWaitText(hours) {
-    return hours > 0
-      ? 'then waits ' + hours + ' hour' + (hours === 1 ? '' : 's') + ' before the next round'
-      : 'then starts the next round right away';
-  }
+  function roundsWaitText(hours) { return CampaignText.roundsWaitText(hours); }
 
-  /** e.g. "Each account invites up to 300 people, then waits 24 hours before the next round." */
-  function roundsDescription(mode, size, variants, hours) {
-    var who;
-    if (variants <= 1) {
-      who = 'Each account invites up to ' + size + ' people';
-    } else if (mode === 'per_variant') {
-      who = 'Each account sends each of the ' + variants + ' versions to up to ' + size + ' people (up to ' +
-        (size * variants) + ' in total)';
-    } else {
-      who = 'Each account invites up to ' + size + ' people, shared across ' + variants + ' versions';
-    }
-    return who + ', ' + roundsWaitText(hours) + '.';
-  }
+  function roundsDescription(mode, size, variants, hours) { return CampaignText.roundsDescription(mode, size, variants, hours); }
 
   function refreshCampBatchUi() {
     var on = document.getElementById('campBatch').checked;
@@ -7640,10 +7900,13 @@
     var start = document.getElementById('campStart').value;
     var end = document.getElementById('campEnd').value;
 
-    if (!name) { toast('Give this campaign a name', 'error'); return; }
-    if (!listId) { toast('Pick a contact list', 'error'); return; }
-    if (!summary) { toast('Add a subject line', 'error'); return; }
-    if (!start || !end) { toast('Add a start and end time', 'error'); return; }
+    clearFieldErrors(document.getElementById('newCampaign'));
+    if (!name) { fieldFail('campName', 'Give this campaign a name'); return; }
+    if (!listId) { fieldFail('campList', 'Pick a contact list'); return; }
+    if (!summary) { fieldFail('campSummary', 'Add a subject line'); return; }
+    if (!start) { fieldFail('campStart', 'Add when the event starts'); return; }
+    if (!end) { fieldFail('campEnd', 'Add when the event ends'); return; }
+    if (new Date(end).getTime() <= new Date(start).getTime()) { fieldFail('campEnd', 'The event must end after it starts'); return; }
 
     var senders = [];
     var shareTotal = 0;
@@ -7660,12 +7923,12 @@
       shareValues.push(share);
     });
     if (badSender) {
-      toast('Give each checked account at least 1%, or uncheck it', 'error');
+      fieldFail('campSenders', 'Give each checked account at least 1%, or uncheck it');
       return;
     }
-    if (!senders.length) { toast('Pick at least one sending account', 'error'); return; }
+    if (!senders.length) { fieldFail('campSenders', 'Pick at least one Google account to send from'); return; }
     if (shareTotal !== 100) {
-      toast('The account split must add up to 100% — use Split evenly to reset it', 'error');
+      fieldFail('campSenders', 'The account split must add up to 100% — use Split evenly to reset it');
       return;
     }
     var evenSplit = Math.min.apply(null, shareValues) > 0 &&
@@ -7684,21 +7947,21 @@
     var scheduledStartAt;
     var sendByAt;
     if (startMode === 'later') {
-      if (!startAtRaw) { toast('Pick a start time, or choose "As soon as I press Begin sending"', 'error'); return; }
+      if (!startAtRaw) { fieldFail('campStartAt', 'Pick a start time, or choose "As soon as I press Begin sending"'); return; }
       scheduledStartAt = new Date(startAtRaw).getTime();
       if (!Number.isFinite(scheduledStartAt) || scheduledStartAt <= Date.now()) {
-        toast('The start time must be in the future', 'error');
+        fieldFail('campStartAt', 'The start time must be in the future');
         return;
       }
     }
     if (stopRaw) {
       sendByAt = new Date(stopRaw).getTime();
       if (!Number.isFinite(sendByAt) || sendByAt <= Date.now()) {
-        toast('The stop time must be in the future', 'error');
+        fieldFail('campStopBy', 'The stop time must be in the future');
         return;
       }
       if (scheduledStartAt !== undefined && sendByAt <= scheduledStartAt) {
-        toast('The stop time must be after the start time', 'error');
+        fieldFail('campStopBy', 'The stop time must be after the start time');
         return;
       }
     }
@@ -7728,11 +7991,11 @@
       var batchSize = Number(document.getElementById('campBatchSize').value);
       var batchHours = Number(document.getElementById('campBatchDelay').value);
       if (!Number.isFinite(batchSize) || batchSize < 1 || batchSize > 1000) {
-        toast('People per round must be between 1 and 1,000', 'error');
+        fieldFail('campBatchSize', 'People per round must be between 1 and 1,000');
         return;
       }
       if (!Number.isFinite(batchHours) || batchHours < 0) {
-        toast('The wait between rounds must be zero or more', 'error');
+        fieldFail('campBatchDelay', 'The wait between rounds must be zero or more');
         return;
       }
       body.eventBatchSize = Math.floor(batchSize);
@@ -7759,7 +8022,7 @@
       }
       var variantALink = document.getElementById('campVariantALink').value.trim();
       if (variantALink && !isHttpUrl(variantALink)) {
-        toast('Variant A needs an http(s) registration link, or leave it blank', 'error');
+        fieldFail('campVariantALink', 'Use a full link starting with https://, or leave it blank');
         return;
       }
       body.copyVariants = [{
@@ -7786,7 +8049,7 @@
         // so even a failed scheduling call leaves the draft bounded.
         if (startMode !== 'later' || !created) {
           closeModal('newCampaign');
-          toast(sendByAt ? 'Campaign created — it will stop on ' + prettyDate(sendByAt) : 'Campaign created', 'success');
+          toast(sendByAt ? 'Campaign created — it will stop on ' + prettyDateZ(sendByAt) : 'Campaign created', 'success');
           loadCampaigns();
           return null;
         }
@@ -7806,8 +8069,32 @@
             loadCampaigns();
           });
       })
-      .catch(function (e) { toast(e.message, 'error'); });
+      .catch(function (e) {
+        if (e.details) showServerFieldErrors(e, CAMPAIGN_FIELD_MAP, document.getElementById('newCampaign'));
+        else toast(e.message, 'error');
+      });
   }
+
+  /** Server validation paths → builder inputs (see fieldErrors.js; longest prefix wins). */
+  var CAMPAIGN_FIELD_MAP = {
+    name: 'campName',
+    listId: 'campList',
+    segments: 'campSegments',
+    'event.summary': 'campSummary',
+    'event.description': 'campDesc',
+    'event.start': 'campStart',
+    'event.end': 'campEnd',
+    'event.timeZone': 'campTz',
+    event: 'campStart',
+    copyVariants: 'campVariantALink',
+    senders: 'campSenders',
+    sendByAt: 'campStopBy',
+    scheduledStartAt: 'campStartAt',
+    eventBatchSize: 'campBatchSize',
+    batchDelayMinutes: 'campBatchDelay',
+    sessionId: 'campSession',
+    zoomUserId: 'campZoomHost'
+  };
 
   var scheduleCampaignId = null;
   var deadlineCampaignId = null;
@@ -8082,8 +8369,8 @@
     // A scheduled campaign has no frozen audience yet, so its pace is a projection, not progress.
     if (c.status === 'scheduled') {
       var scheduled = 'Scheduled to start ' +
-        (c.scheduledStartAt ? esc(prettyDate(c.scheduledStartAt)) : 'a time that has not been set') +
-        (c.sendByAt ? ', stopping ' + esc(prettyDate(c.sendByAt)) : '') +
+        (c.scheduledStartAt ? esc(prettyDateZ(c.scheduledStartAt)) : 'a time that has not been set') +
+        (c.sendByAt ? ', stopping ' + esc(prettyDateZ(c.sendByAt)) : '') +
         '. Nobody is invited before then, and the audience is fixed at that moment.';
       if (shortfall > 0) {
         scheduled += ' At this pace only about <strong>' + plan.byDeadline + '</strong> of <strong>' + total +
@@ -8202,9 +8489,9 @@
         '<span class="chip chip--neutral">' + esc(splitLabel(c.senders)) + '</span>' +
         '<span class="chip chip--neutral">' + esc(campListName(c.listId)) + '</span>' +
         (c.includeAlreadyInvited ? '<span class="chip chip--warning">includes repeat invitations</span>' : '') +
-        (c.status === 'scheduled' && c.scheduledStartAt ? '<span class="chip chip--neutral">Starts ' + esc(prettyDate(c.scheduledStartAt)) + '</span>' : '') +
+        (c.status === 'scheduled' && c.scheduledStartAt ? '<span class="chip chip--neutral">Starts ' + esc(prettyDateZ(c.scheduledStartAt)) + '</span>' : '') +
         (c.zoomUserId ? '<span class="chip chip--neutral">Zoom host: ' + esc(zoomAccountLabel(c.zoomUserId)) + '</span>' : '') +
-        (c.sendByAt ? '<span class="chip chip--neutral">Stop by ' + esc(prettyDate(c.sendByAt)) + '</span>' : '') + '</div>' +
+        (c.sendByAt ? '<span class="chip chip--neutral">Stop by ' + esc(prettyDateZ(c.sendByAt)) + '</span>' : '') + '</div>' +
       sendNotice +
       failedNotice +
       tabBar +
@@ -8417,7 +8704,7 @@
     if (!session) return '';
     var parts = ['<span class="chip chip--neutral">' + esc(session.provider || 'Call') + '</span>'];
     parts.push('<span class="muted">' + esc(session.title || 'Linked call') + '</span>');
-    if (session.startTime) parts.push('<span class="muted">' + esc(prettyDate(session.startTime)) + '</span>');
+    if (session.startTime) parts.push('<span class="muted">' + esc(prettyDateZ(session.startTime)) + '</span>');
     parts.push('<button type="button" class="link-btn" data-crm-open-call>Open call results</button>');
     return '<div class="crm-session">' + parts.join(' · ') + '</div>';
   }
@@ -8501,17 +8788,23 @@
       '<div class="conn__actions">' + actions.join('') + '</div></div>';
   }
 
-  function crmHistoryHtml(row) {
-    if (!row.rsvpHistory || !row.rsvpHistory.length) {
-      return '<p class="muted">No RSVP change has been recorded yet. The current reply is shown above.</p>';
-    }
-    var items = row.rsvpHistory.slice().sort(function (a, b) { return a.at - b.at; }).map(function (entry) {
-      var label = entry.initial ? 'Tracking started — ' + crmRsvpLabel(entry.status) : 'Changed to ' + crmRsvpLabel(entry.status);
-      return '<li><strong>' + esc(label) + '</strong><span>' + esc(prettyDate(entry.at)) + '</span></li>';
-    });
-    return '<div class="crm-detail__section"><div class="crm-detail__title">RSVP history</div>' +
-      '<ul class="crm-history">' + items.join('') + '</ul>' +
-      '<p class="muted" style="font-size:0.76rem">Times are when our sync detected the change, not Google’s reply time.</p></div>';
+  /** "What happened" — checked, invited, replied, GoHighLevel, call (see contactTimeline.js). */
+  function crmTimelineHtml(row) {
+    var steps = ContactTimeline.buildContactTimeline(row);
+    if (!steps.length) return '';
+    var items = steps.map(function (s) {
+      return '<li class="timeline__step timeline__step--' + s.tone + '">' +
+        '<span class="timeline__dot" aria-hidden="true"></span>' +
+        '<div class="timeline__body"><div class="timeline__head"><strong>' + esc(s.title) + '</strong>' +
+          (typeof s.at === 'number' ? '<span class="timeline__when" title="' + esc(fullDate(s.at)) + '">' + esc(prettyDate(s.at)) + '</span>' : '') +
+        '</div>' + (s.detail ? '<div class="timeline__detail">' + esc(s.detail) + '</div>' : '') + '</div></li>';
+    }).join('');
+    return '<div class="crm-detail__section"><div class="crm-detail__title">What happened</div>' +
+      '<ol class="timeline">' + items + '</ol>' +
+      (row.rsvpHistory && row.rsvpHistory.length
+        ? '<p class="muted" style="font-size:0.76rem">Reply times are when our sync noticed the change, not Google’s exact reply time.</p>'
+        : '') +
+      '</div>';
   }
 
   function crmFact(label, value) {
@@ -8577,7 +8870,7 @@
 
   function crmRowDetailHtml(row) {
     return '<div class="crm-detail__grid">' +
-      '<div>' + crmCampaignFactsHtml(row) + crmHistoryHtml(row) + crmNoteHtml(row) + '</div>' +
+      '<div>' + crmTimelineHtml(row) + crmCampaignFactsHtml(row) + crmNoteHtml(row) + '</div>' +
       '<div class="crm-detail__section"><div class="crm-detail__title">Zoom behavior</div>' +
         crmZoomDetailHtml(row) + '</div>' +
       '</div>';
@@ -9815,9 +10108,23 @@
     if (action === 'campPeople') { openCampaignDetail(id, 'people'); return; }
 
     if (action === 'campDelete') {
-      withBusy(btn, api('/api/campaigns/' + id, { method: 'DELETE' }))
-        .then(function () { toast('Campaign deleted', 'success'); loadCampaigns(); })
-        .catch(function (err) { toast(err.message, 'error'); });
+      var doomed = campaignData.filter(function (x) { return x.id === id; })[0];
+      var sentSoFar = doomed && doomed.counts ? doomed.counts.sent || 0 : 0;
+      confirmDialog(
+        'Delete this campaign?',
+        (sentSoFar ? sentSoFar + ' invitations already sent stay in people’s calendars. ' : '') +
+          'Its statistics and contact notes will be removed. You can undo for a few seconds.',
+        'Delete'
+      ).then(function (ok) {
+        if (!ok) return;
+        deleteWithUndo({
+          key: 'campaign:' + id,
+          url: '/api/campaigns/' + encodeURIComponent(id),
+          label: 'Campaign deleted',
+          find: function () { return pendingDeleteCard('campDelete', id); },
+          done: loadCampaigns
+        });
+      });
       return;
     }
 
@@ -9841,6 +10148,12 @@
         });
       return;
     }
+
+    if (action === 'campStart' && !btn.dataset.confirmed) {
+      confirmCampaignStart(id, btn);
+      return;
+    }
+    if (btn) delete btn.dataset.confirmed;
 
     var routes = {
       campStart: { path: 'start', msg: 'Started sending' },
@@ -9877,6 +10190,50 @@
       })
       .catch(function (err) { toast(err.message, 'error'); });
   });
+
+  /**
+   * One click on Begin sending starts real invitations, so show what is about to happen first:
+   * audience, count, accounts, pace and anything suspicious (see campaignSummary.js).
+   */
+  function confirmCampaignStart(id, btn) {
+    var c = campaignData.filter(function (x) { return x.id === id; })[0];
+    if (!c) return;
+    withBusy(btn, api('/api/campaigns/' + encodeURIComponent(id) + '/plan'))
+      .then(function (plan) {
+        var senderNames = (c.senders || [])
+          .filter(function (s) { return s.enabled !== false; })
+          .map(function (s) { return connName(s.connectionId); });
+        var session = (campSessions || []).filter(function (x) { return x.id === c.sessionId; })[0];
+        var summary = CampaignSummary.buildSendSummary(c, {
+          plan: plan,
+          listName: campListName(c.listId),
+          senderNames: senderNames,
+          sessionTitle: session ? session.title : '',
+          zoomHost: c.zoomUserId ? zoomAccountLabel(c.zoomUserId) : '',
+          fmt: prettyDateZ
+        });
+        var html =
+          '<dl class="send-summary">' + summary.rows.map(function (r) {
+            return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>';
+          }).join('') + '</dl>' +
+          (summary.warnings.length
+            ? '<ul class="send-summary__warn">' + summary.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>'
+            : '') +
+          (summary.blocked ? '' : '<p class="muted">Invitations already sent can’t be recalled. You can pause at any time.</p>');
+        return confirmDialog(summary.title, '', summary.okLabel, { html: html, tone: 'primary' });
+      })
+      .then(function (ok) {
+        if (!ok) return;
+        // The list may have re-rendered while the dialog was open; click the live button.
+        var live = document.body.contains(btn)
+          ? btn
+          : document.querySelector('[data-action="campStart"][data-id="' + CSS.escape(id) + '"]');
+        if (!live) return;
+        live.dataset.confirmed = '1';
+        live.click();
+      })
+      .catch(function (err) { toast(err.message, 'error'); });
+  }
 
   /* ---- Advisor ---- */
   var advisorThread = [];

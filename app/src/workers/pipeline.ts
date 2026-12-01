@@ -7,6 +7,8 @@ import { getConnection } from '../domain/connectionStore';
 import type { StoredConnection } from '../domain/connection';
 import { stateStore } from '../domain/stateStore';
 import { recordRsvpHistory } from '../domain/rsvpHistoryStore';
+import { recordGhlSync, type GhlSyncEntry } from '../domain/ghlSyncLog';
+import { normalizeRsvp } from '../domain/campaignStats';
 import { acquireLock } from '../domain/lock';
 import { computeChanges, buildChangeFingerprint, type AttendeeChange } from '../domain/dedupe';
 import { toGhlAction } from '../domain/transform';
@@ -103,6 +105,19 @@ async function runSync(conn: StoredConnection): Promise<void> {
   logger.info({ connectionId, changed: changes.length, synced: items.length }, 'incremental sync complete');
 }
 
+/** The contact timeline reads this; a failure to write it must never fail the sync. */
+async function logGhlSync(conn: StoredConnection, change: AttendeeChange, entry: Omit<GhlSyncEntry, 'at' | 'rsvp'>): Promise<void> {
+  try {
+    await recordGhlSync(conn.id, change.eventId, change.email, {
+      at: Date.now(),
+      rsvp: normalizeRsvp(change.newStatus),
+      ...entry,
+    });
+  } catch (err) {
+    logger.warn({ connectionId: conn.id, err: (err as Error).message }, 'ghl sync log write failed');
+  }
+}
+
 async function dispatchChange(conn: StoredConnection, change: AttendeeChange): Promise<void> {
   const connectionId = conn.id;
 
@@ -182,9 +197,15 @@ async function dispatchChange(conn: StoredConnection, change: AttendeeChange): P
     }
 
     inc('rsvp_dispatched_total', { status: action.rsvp });
+    await logGhlSync(conn, change, {
+      ok: true,
+      ...(mode === 'api' || mode === 'both' ? { contactFound: Boolean(contact?.id) } : {}),
+      webhook: (mode === 'webhook' || mode === 'both') && Boolean(action.webhookBranch),
+    });
   } catch (err) {
     inc('ghl_errors_total', { status: action.rsvp });
     await releaseDispatch(connectionId, fingerprint);
+    await logGhlSync(conn, change, { ok: false, error: (err as Error)?.message || 'unknown error' });
     throw err;
   }
 }

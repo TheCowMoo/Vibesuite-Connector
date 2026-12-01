@@ -54,6 +54,7 @@ import { getAllKnowledge } from '../../domain/knowledgeStore';
 import { retrieveContext } from '../../domain/retrieval';
 import { AiJsonError, generateJson } from '../../lib/ai';
 import { logger } from '../../lib/logger';
+import { zodFieldErrors } from '../../lib/fieldErrors';
 import {
   buildCopyEvidence,
   type CopyObjective,
@@ -512,7 +513,7 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
     const schema = CampaignSchema.omit({ id: true, createdAt: true });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
-      reply.code(400).send({ error: 'invalid campaign', details: parsed.error.flatten().fieldErrors });
+      reply.code(400).send({ error: 'invalid campaign', details: zodFieldErrors(parsed.error) });
       return;
     }
 
@@ -587,7 +588,7 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
     }
     const parsed = CampaignSchema.safeParse(merged);
     if (!parsed.success) {
-      reply.code(400).send({ error: 'invalid campaign', details: parsed.error.flatten().fieldErrors });
+      reply.code(400).send({ error: 'invalid campaign', details: zodFieldErrors(parsed.error) });
       return;
     }
 

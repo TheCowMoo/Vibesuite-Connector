@@ -38,6 +38,8 @@ import {
 } from '../../domain/systemEmailSettings';
 import { DEFAULT_INVITE_TEMPLATE, INVITE_PLACEHOLDERS, renderInviteEmail, validateInviteTemplate } from '../../domain/inviteEmail';
 import { sendSystemEmail } from '../../domain/systemEmail';
+import { digestRecipients, getDigestSettings, saveDigestSettings, sendDigest } from '../../domain/weeklyDigestRun';
+import { parseDigestSettings } from '../../domain/weeklyDigest';
 import { getAuthUser, getRequestWorkspace, requireRole } from '../middleware/requireAuth';
 import type { WorkspaceRole } from '../../domain/workspace';
 
@@ -484,5 +486,37 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
     } catch (err) {
       return { ok: false, detail: describeErr(err) };
     }
+  });
+
+  /* ---- Weekly results email ---- */
+
+  app.get('/api/team/digest', guard, async (req) => {
+    const settings = await getDigestSettings();
+    const workspaceId = getRequestWorkspace(req).workspaceId;
+    const recipients = await digestRecipients(workspaceId, settings.includeAdmins);
+    return { settings, recipients: recipients.map((r) => r.email) };
+  });
+
+  app.put('/api/team/digest', guard, async (req, reply) => {
+    const parsed = parseDigestSettings(req.body, await getDigestSettings());
+    if (!parsed.ok) {
+      reply.code(400).send({ error: parsed.error, details: { [parsed.field]: [parsed.error] } });
+      return;
+    }
+    await saveDigestSettings(parsed.value);
+    const workspaceId = getRequestWorkspace(req).workspaceId;
+    const recipients = await digestRecipients(workspaceId, parsed.value.includeAdmins);
+    return { ok: true, settings: parsed.value, recipients: recipients.map((r) => r.email) };
+  });
+
+  /** Send this week's email to the signed-in admin only, so they can see what clients get. */
+  app.post('/api/team/digest/test', guard, async (req, reply) => {
+    const me = getAuthUser(req);
+    if (!me?.email) {
+      reply.code(400).send({ error: 'no signed-in address to send the test to' });
+      return;
+    }
+    const res = await sendDigest([{ email: me.email, name: me.name }]);
+    return { ok: res.sent === 1, to: me.email, detail: res.failures[0]?.detail };
   });
 }

@@ -30,3 +30,97 @@ jobs:
 
       - name: Unit tests
         run: npm test -- --reporter=dot
+
+  # Known vulnerabilities in what ships (devDependencies are left out: they never reach production).
+  # Fails on critical. High findings are printed but do not fail yet, because the remaining ones
+  # need major upgrades (fastify 5, zod 4) tracked separately; raise this to `high` once those land.
+  audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Report every finding
+        run: npm audit --omit=dev || true
+      - name: Fail on critical
+        run: npm audit --omit=dev --audit-level=critical
+
+  # Committed credentials, across the whole history.
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan for secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+  # Browser tests with the API mocked: the panel's behaviour on desktop and phone sizes.
+  e2e-panel:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app/e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Playwright
+        run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+      - name: Panel tests
+        run: npx playwright test --project=panel
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-panel-report
+          path: app/e2e/playwright-report
+          retention-days: 7
+
+  # The real server against a real Redis: sign-in, roles and invitations end to end.
+  e2e-stack:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Build the server
+        working-directory: app
+        run: npm ci && npm run build
+      - name: Install Playwright
+        working-directory: app/e2e
+        run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+      - name: Full-stack tests
+        working-directory: app/e2e
+        env:
+          E2E_STACK: '1'
+          REDIS_URL: redis://127.0.0.1:6379/15
+        run: npx playwright test --project=stack
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-stack-report
+          path: app/e2e/playwright-report
+          retention-days: 7

@@ -62,7 +62,8 @@ pre-workspace records into the stable `default` workspace and can be run with `-
 | `workspace:{id}:members` / `workspace:{id}:member:{userId}` | membership index and role/status record |
 | `workspace:{id}:connections` / `:lists` / `:campaigns` / `:sessions` / `:invites` / `:invite:schedules` | per-workspace record indexes |
 | `workspace:{id}:knowledge:*`, `:zoom:*`, `:domain:health:index`, `:email:verify:*` | workspace-scoped document, host, domain and verification caches |
-| `workspace:{id}:settings:ai` / `:video` / `:team` / `:systemEmail` | workspace settings (credentials encrypted) |
+| `workspace:{id}:settings:ai` / `:video` / `:team` / `:systemEmail` / `:digest` | workspace settings (credentials encrypted) |
+| `workspace:{id}:digest:sent:{YYYY-MM-DD}` | weekly results email claimed for that local send day (SET NX, 8-day TTL) |
 | `workspace:{id}:advisor:*`, `:copy:patterns` | workspace Advisor and copy-pattern caches |
 | `workspace:{id}:usage:{YYYY-MM}` | monthly invitation/campaign counters used by plan limits |
 | `workspace:{id}:audit` | newest-first workspace audit entries (200 max) |
@@ -73,6 +74,7 @@ pre-workspace records into the stable `default` workspace and can be run with `-
 | `conn:{id}:sync:token` | `nextSyncToken` |
 | `conn:{id}:sync:state` | hash `eventId -> JSON{email:responseStatus}` |
 | `conn:{id}:rsvp:history:{eventId}` | hash `email -> JSON[{status, at, initial?}]`, capped at the last 20 observations |
+| `conn:{id}:ghl:log:{eventId}` | hash `email -> JSON[{at, rsvp, ok, contactFound?, webhook?, error?}]`: each reply handed to GoHighLevel, last 10 |
 | `conn:{id}:lock` | per-connection dedupe lock (`SET NX EX 5`) |
 | `conn:{id}:dispatch:seen:{fp}` | idempotency guard for a dispatched change (5-min TTL) |
 | `watch:byChannel:{channelId}` | channel metadata (connectionId, token, resourceId, expiry) |
@@ -726,6 +728,89 @@ Reading `join_url` needs `webinar:read` / `meeting:read` on the Zoom app. Withou
 403s → `getJson()` returns null → no link, which is the previous behaviour, so the failure mode is
 benign. Note step 3 always builds the `/j/` **meeting** form; whether Zoom accepts that for a webinar
 is unverified, which is why step 2 matters.
+
+## Panel code layout
+
+`public/app.js` is one large IIFE. New logic that does not touch the DOM goes into a small UMD module
+beside it instead (`root.X = factory()` in the browser, `module.exports` for Vitest), loaded by a
+`<script>` tag **before** `app.js`. `app.js` keeps thin wrappers with the old names, so call sites do
+not change while code moves out one piece at a time.
+
+| Module | Global | What it owns |
+|---|---|---|
+| `friendlyError.js` | `FriendlyError` | raw API errors → plain sentences (session ended, view-only, not found…) |
+| `formatDate.js` | `FormatDate` | "Tue 3 Dec, 2:00 PM (Manila time)": the same in every browser, year only when needed |
+| `fieldErrors.js` | `FieldErrors` | server validation paths (`event.start`) → the input to highlight, in plain words |
+| `campaignSummary.js` | `CampaignSummary` | the "about to send" summary and its warnings before Begin sending |
+| `contactTimeline.js` | `ContactTimeline` | "What happened" for one campaign contact |
+| `campaignText.js` | `CampaignText` | account split, sending-rounds wording, relative times |
+| `rateTone.js`, `rsvpChart.js` | `RateTone`, `RsvpChart` | Statistics colours and the replies donut |
+
+`tests/unit/panelModules.test.ts` fails if `app.js` uses a module that `index.html` does not load,
+or loads after `app.js`.
+
+**Validation errors.** Routes that validate with Zod return `details` keyed by the full dotted path
+(`lib/fieldErrors.ts`; `{ "event.start": ["Required"] }`) rather than `flatten().fieldErrors`, which
+kept only `event`. The panel maps paths to inputs (`CAMPAIGN_FIELD_MAP`, `SENDER_FIELD_MAP`; the
+longest matching prefix wins), marks them with `.field--error` + `aria-invalid`, and clears the mark
+as soon as the person edits the field. Client-side checks use the same marking (`fieldFail`).
+
+**Deletes and Undo.** Campaigns, contact lists and calls are deleted through `deleteWithUndo()`:
+the item is hidden at once and the `DELETE` is sent after a 10-second Undo window. If the page closes
+inside the window, the pending deletes are sent with `fetch(..., { keepalive: true })` on `pagehide`,
+so a removed item never comes back by surprise. Re-renders during the window keep it hidden.
+
+**Phone layout.** Below 640px every `table.map` becomes one card per row. A `MutationObserver`
+copies each column heading into its cells' `data-label`, so renderers stay unchanged.
+
+**Deep links.** `/?view=stats` (used by the weekly email) opens that page once and is then removed
+from the address bar. `showView()` still applies role rules, so a link cannot open a page the person
+is not allowed to see.
+
+## Contact timeline
+
+The Campaign contacts detail shows **What happened** for one person: email check → invitation (sent,
+waiting, or the failure in plain words) → each reply → each GoHighLevel update → the call. The
+GoHighLevel steps come from `conn:{id}:ghl:log:{eventId}`, written by the sync pipeline after every
+reply it hands over (`domain/ghlSyncLog.ts`): success with whether a contact matched and whether a
+webhook went out, or the failure reason. The write is best-effort and never fails the sync.
+
+## Weekly results email
+
+Opt-in per workspace (Team → Weekly results email). Once a week, view-only members (and optionally
+owners/admins) get the last 7 days from `collectStatsOverview(7)`: invitations, Yes/Maybe/No/no reply,
+call attendance, delivery problems and the top three campaigns, with a link to Statistics.
+
+- `domain/weeklyDigest.ts` is pure: settings parsing, `digestSlot()` and rendering.
+- `domain/weeklyDigestRun.ts` collects and sends through `sendSystemEmail()` (source
+  `vibesuite weekly results`, webhook fallback type `weekly_results`).
+- `scheduler/digest.ts` runs in the worker every 15 minutes.
+
+The email is due all day from the chosen local hour on the chosen weekday, in the chosen time zone.
+So a worker that was down at 9:00 still sends at 11:00. Each send day is claimed with
+`SET workspace:{id}:digest:sent:{date} NX` **before** sending. Several workers or restarts therefore
+cannot send twice; a crash mid-send skips that week instead. Admins can send this week's email to
+themselves to see what clients get.
+
+## Browser tests
+
+`app/e2e/` is a separate npm package (Playwright), so the app's lockfile and `npm ci` are untouched.
+
+- **panel** project: the real `public/` files served by `e2e/static-server.mjs`, every `/api` call
+  mocked in the browser (`e2e/mockApi.ts`). It covers viewer mode, deep links, session expiry, the
+  pre-send summary, field errors, Undo, the phone layout and the digest settings. It needs no Redis.
+- **stack** project (`E2E_STACK=1`): the built server against a real Redis. It covers first-run setup,
+  sign-in, inviting a client as view-only, the client's view, a server-side 403, and sign-out.
+
+```
+cd app/e2e && npm install && npx playwright install chromium
+npx playwright test --project=panel           # anywhere
+npm --prefix .. run build && E2E_STACK=1 REDIS_URL=redis://127.0.0.1:6379/15 npx playwright test --project=stack
+```
+
+CI runs both, plus `npm audit` (production dependencies, fails on critical) and a gitleaks scan of
+the full history (`.gitleaks.toml` allows test fixtures and placeholders). Dependabot opens weekly
+dependency PRs.
 
 ## System email
 

@@ -1,0 +1,14 @@
+{
+  "name": "vibesuite-e2e",
+  "private": true,
+  "description": "Browser tests for the control panel. Kept apart from the app so the app's lockfile and npm ci stay unchanged.",
+  "scripts": {
+    "test": "playwright test",
+    "test:panel": "playwright test --project=panel",
+    "test:stack": "E2E_STACK=1 playwright test --project=stack",
+    "install-browser": "playwright install --with-deps chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1"
+  }
+}

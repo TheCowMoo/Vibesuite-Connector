@@ -20,6 +20,8 @@ export const REDIS_KEYS = {
   stateHash: (connectionId: string) => `conn:${connectionId}:sync:state`,
   /** Per-event RSVP history: hash email -> JSON[{status, at, initial?}]. */
   rsvpHistory: (connectionId: string, eventId: string) => `conn:${connectionId}:rsvp:history:${eventId}`,
+  /** Per-event GoHighLevel delivery log: hash email -> JSON[{at, rsvp, ok, …}]. */
+  ghlSyncLog: (connectionId: string, eventId: string) => `conn:${connectionId}:ghl:log:${eventId}`,
   lock: (connectionId: string) => `conn:${connectionId}:lock`,
   dispatched: (connectionId: string, fingerprint: string) => `conn:${connectionId}:dispatch:seen:${fingerprint}`,
 
@@ -114,6 +116,9 @@ export const REDIS_KEYS = {
   workspaceAiSettings: (workspaceId: string) => `workspace:${workspaceId}:settings:ai`,
   workspaceVideoSettings: (workspaceId: string) => `workspace:${workspaceId}:settings:video`,
   workspaceTeamSettings: (workspaceId: string) => `workspace:${workspaceId}:settings:team`,
+  workspaceDigestSettings: (workspaceId: string) => `workspace:${workspaceId}:settings:digest`,
+  /** Claimed with SET NX so each weekly results email goes out once, whatever the worker count. */
+  workspaceDigestSent: (workspaceId: string, slot: string) => `workspace:${workspaceId}:digest:sent:${slot}`,
   workspaceSystemEmailSettings: (workspaceId: string) => `workspace:${workspaceId}:settings:systemEmail`,
   workspaceAdvisorAnalysis: (workspaceId: string) => `workspace:${workspaceId}:advisor:analysis`,
   workspaceAdvisorApplyLog: (workspaceId: string) => `workspace:${workspaceId}:advisor:applyLog`,

@@ -17,6 +17,7 @@ import { listConnections } from './connectionStore';
 import { getList } from './listStore';
 import { ensureRsvpBaseline, getRsvpHistory } from './rsvpHistoryStore';
 import type { RsvpHistoryEntry } from './rsvpHistory';
+import { getGhlSyncLog, type GhlSyncEntry } from './ghlSyncLog';
 import { getSession, type SessionRecord } from './sessionStore';
 import { stateStore } from './stateStore';
 import { collectCampaignVerification, type CampaignVerificationSummary } from './campaignVerification';
@@ -147,15 +148,22 @@ export async function collectCampaignCrm(
   );
 
   const history: Record<string, Record<string, RsvpHistoryEntry[]>> = {};
+  const ghlSync: Record<string, Record<string, GhlSyncEntry[]>> = {};
   await Promise.all(
     connectionIds.map(async (connectionId) => {
       const eventIds = Array.from(
         new Set(recipients.filter((r) => r.connectionId === connectionId && r.eventId).map((r) => r.eventId as string)),
       );
       if (!eventIds.length) return;
-      const index = await getRsvpHistory(connectionId, eventIds);
+      const [index, ghlIndex] = await Promise.all([
+        getRsvpHistory(connectionId, eventIds),
+        getGhlSyncLog(connectionId, eventIds),
+      ]);
       for (const [eventId, byEmail] of index) {
         history[`${connectionId}|${eventId}`] = Object.fromEntries(byEmail);
+      }
+      for (const [eventId, byEmail] of ghlIndex) {
+        ghlSync[`${connectionId}|${eventId}`] = Object.fromEntries(byEmail);
       }
     }),
   );
@@ -168,6 +176,7 @@ export async function collectCampaignCrm(
     profiles,
     notes,
     history,
+    ghlSync,
     connectionNames,
     verificationByEmail,
   });

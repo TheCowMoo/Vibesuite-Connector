@@ -8,6 +8,7 @@ import {
   saveSenderProfile,
 } from '../../domain/senderStore';
 import { requireRole } from '../middleware/requireAuth';
+import { zodFieldErrors } from '../../lib/fieldErrors';
 import { runSenderNow } from '../../scheduler/campaigns';
 
 async function senderView(connectionId: string, name: string, calendarId: string): Promise<Record<string, unknown>> {
@@ -60,7 +61,7 @@ export async function senderRoutes(app: FastifyInstance): Promise<void> {
     const current = await getSenderProfile(connectionId);
     const parsed = parseSenderProfile({ ...current, ...(req.body as Record<string, unknown>) }, connectionId);
     if (!parsed.success) {
-      reply.code(400).send({ error: 'invalid sender settings', details: parsed.error.flatten().fieldErrors });
+      reply.code(400).send({ error: 'invalid sender settings', details: zodFieldErrors(parsed.error) });
       return;
     }
 

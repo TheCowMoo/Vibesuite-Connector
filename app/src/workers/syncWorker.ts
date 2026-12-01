@@ -14,6 +14,7 @@ import { startWatchRenewal } from '../scheduler/renewal';
 import { startAttendancePolling } from '../scheduler/attendance';
 import { startCampaignScheduler } from '../scheduler/campaigns';
 import { startInviteScheduler } from '../scheduler/invites';
+import { startDigestScheduler } from '../scheduler/digest';
 import { startReconciliation } from '../scheduler/reconcile';
 import type { SchedulerHandle } from '../scheduler/handle';
 
@@ -126,6 +127,7 @@ async function main(): Promise<void> {
     startAttendancePolling(),
     startCampaignScheduler(),
     startInviteScheduler(),
+    startDigestScheduler(),
   );
   const reconcile = startReconciliation();
   if (reconcile) schedulers.push(reconcile);

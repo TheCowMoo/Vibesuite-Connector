@@ -8,3 +8,7 @@ coverage/
 .antigravity/
 nginx/certs/
 nginx/www/
+
+# Playwright
+app/e2e/test-results/
+app/e2e/playwright-report/

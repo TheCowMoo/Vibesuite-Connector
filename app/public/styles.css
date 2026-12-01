@@ -739,6 +739,15 @@ fieldset.field legend { margin-bottom: 0.4rem; }
   border-radius: 4px; font: inherit; font-size: 0.95rem; line-height: 1;
 }
 .toast__close:hover { color: var(--ink); background: var(--surface); }
+.toast__action {
+  margin-left: auto; background: none; border: 1px solid var(--line-strong); border-radius: 6px;
+  color: var(--navy); font: inherit; font-size: 0.82rem; font-weight: 700; padding: 0.2rem 0.6rem; cursor: pointer;
+}
+.toast__action:hover { background: var(--surface); }
+.toast__action + .toast__close { margin-left: 0.25rem; }
+
+/* A deleted item waits out the Undo window hidden, then the server removes it. */
+[data-pending-delete] { display: none !important; }
 
 /* ---- Invites ---- */
 .invite-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.25rem; }
@@ -1009,6 +1018,21 @@ fieldset.field legend { margin-bottom: 0.4rem; }
 .crm-detail__grid .person-detail__fact strong { min-width: 0; overflow-wrap: anywhere; }
 .crm-detail__section + .crm-detail__section { margin-top: 0.8rem; }
 .crm-detail__title { font-size: 0.78rem; font-weight: 700; color: var(--navy); margin-bottom: 0.3rem; }
+/* Contact timeline ("What happened") */
+.timeline { list-style: none; margin: 0.4rem 0 0.5rem; padding: 0; position: relative; }
+.timeline::before { content: ''; position: absolute; left: 5px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+.timeline__step { position: relative; display: flex; gap: 0.7rem; padding: 0.3rem 0; font-size: 0.82rem; }
+.timeline__dot { flex: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 50%; background: #A9B1C2; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); z-index: 1; }
+.timeline__step--ok .timeline__dot { background: var(--success); }
+.timeline__step--warn .timeline__dot { background: var(--warning); }
+.timeline__step--bad .timeline__dot { background: var(--danger); }
+.timeline__body { flex: 1; min-width: 0; }
+.timeline__head { display: flex; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; }
+.timeline__head strong { color: var(--ink); font-weight: 600; }
+.timeline__step--bad .timeline__head strong { color: var(--danger); }
+.timeline__when { color: var(--ink-muted); white-space: nowrap; font-size: 0.76rem; }
+.timeline__detail { color: var(--ink-muted); font-size: 0.78rem; margin-top: 0.1rem; overflow-wrap: anywhere; }
+
 .crm-history { list-style: none; margin: 0.3rem 0 0; padding: 0; display: grid; gap: 0.25rem; font-size: 0.8rem; color: var(--ink-muted); }
 .crm-history li { display: flex; justify-content: space-between; gap: 0.6rem; }
 .crm-history strong { color: var(--ink); font-weight: 600; }
@@ -1233,6 +1257,31 @@ fieldset.field legend { margin-bottom: 0.4rem; }
 /* ---- Confirm dialog ---- */
 .confirm__msg { color: var(--ink-muted); font-size: 0.9rem; margin: 0.25rem 0 0; }
 
+/* Inline field errors (see fieldErrors.js) */
+.field--error input,
+.field--error select,
+.field--error textarea {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(179, 38, 30, 0.12);
+}
+.field--error > .field__label { color: var(--danger); }
+.field__error { display: block; color: var(--danger); font-size: 0.8rem; margin-top: 0.15rem; }
+#campSenders[aria-invalid="true"],
+#campSegments[aria-invalid="true"] { outline: 2px solid var(--danger); outline-offset: 4px; border-radius: 6px; }
+
+/* Pre-send summary inside the confirm dialog */
+.send-summary {
+  display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1rem;
+  margin: 0.5rem 0 0.75rem; font-size: 0.9rem;
+}
+.send-summary dt { color: var(--ink-muted); }
+.send-summary dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.send-summary__warn {
+  margin: 0 0 0.75rem; padding: 0.6rem 0.8rem 0.6rem 1.8rem; border-radius: 8px;
+  background: var(--warning-tint); color: var(--warning); font-size: 0.875rem;
+}
+.send-summary__warn li + li { margin-top: 0.3rem; }
+
 /* ---- Summary strip ---- */
 .summary { display: flex; gap: 1.25rem; flex-wrap: wrap; margin-bottom: 1rem; }
 .summary__item { display: flex; align-items: baseline; gap: 0.5rem; }
@@ -1383,4 +1432,45 @@ fieldset.field legend { margin-bottom: 0.4rem; }
 @media (max-width: 640px) {
   .audit-row { grid-template-columns: 1fr; gap: 0.15rem; }
   .audit-row__when { justify-content: flex-start; }
+}
+
+/* ---- Phone layout for Statistics, Calls and other data pages ---- */
+@media (max-width: 640px) {
+  /* Tables become one card per row; app.js copies each column name into data-label. */
+  .map--labelled thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .map--labelled, .map--labelled tbody, .map--labelled tr, .map--labelled td { display: block; width: 100%; }
+  .map--labelled tr {
+    border: 1px solid var(--line); border-radius: 10px; padding: 0.4rem 0.7rem; margin-bottom: 0.6rem;
+    background: #fff;
+  }
+  .map--labelled td {
+    display: flex; justify-content: space-between; gap: 1rem; align-items: baseline;
+    border-bottom: 1px dashed var(--line); padding: 0.35rem 0; text-align: right; overflow-wrap: anywhere;
+  }
+  .map--labelled td:last-child { border-bottom: none; }
+  .map--labelled td[data-label]::before {
+    content: attr(data-label); flex: none; max-width: 45%; text-align: left;
+    color: var(--ink-muted); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em;
+  }
+  .map--labelled td[colspan] { display: block; text-align: left; }
+  .map--labelled td[colspan]::before { content: none; }
+
+  /* Statistics */
+  #view-stats .page-head__actions { width: 100%; }
+  #view-stats .page-head__actions .stats-range { flex: 1; margin-bottom: 0; }
+  .stats { gap: 0.6rem; }
+  .stat { padding: 0.75rem 0.85rem; }
+  .chart__axis { font-size: 0.72rem; }
+  .summary { gap: 0.6rem 1rem; }
+  .summary__item { min-width: calc(50% - 0.5rem); }
+
+  /* Calls & attendance */
+  #view-attendance .page-head__actions { width: 100%; }
+  #view-attendance .page-head__actions > * { flex: 1; }
+  #view-attendance .page-head__actions .btn { width: 100%; justify-content: center; }
+  .conn__meta { flex-wrap: wrap; gap: 0.35rem; }
+  .session-tabs { margin: 0.75rem -0.25rem 0.75rem; }
+
+  .send-summary { grid-template-columns: 1fr; gap: 0.1rem; }
+  .send-summary dd { margin-bottom: 0.4rem; }
 }
