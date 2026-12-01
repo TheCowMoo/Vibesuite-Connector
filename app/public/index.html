@@ -26,6 +26,7 @@
         </button>
         <div class="menu menu--right" id="workspaceMenu" data-menu role="menu"></div>
       </div>
+      <span class="role-badge" id="viewOnlyBadge" title="You can see everything in this workspace, but only an admin can make changes." hidden>View only</span>
       <div class="menu-wrap" id="helpWrap">
         <button class="topbar__help" data-menu-btn aria-haspopup="menu" aria-label="Help" title="Help">?</button>
         <div class="menu menu--right" data-menu role="menu">
@@ -55,24 +56,24 @@
   <aside class="rail">
     <nav class="rail__nav" aria-label="Sections">
       <button class="rail__link is-active" data-view="campaigns"><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></span>Campaigns</button>
-      <button class="rail__link" data-view="invites"><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></span>Invitations</button>
+      <button class="rail__link" data-view="invites" data-viewer-hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></span>Invitations</button>
 
-      <div class="rail__group">Set up</div>
-      <button class="rail__link" data-view="connections"><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>Google accounts</button>
-      <button class="rail__link" data-view="lists"><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span>Contact lists</button>
-      <button class="rail__link" data-view="senders" data-role="admin" hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></span>Sending accounts</button>
-      <button class="rail__link" data-view="knowledge"><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>Documents</button>
+      <div class="rail__group" data-viewer-hidden>Set up</div>
+      <button class="rail__link" data-view="connections" data-viewer-hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>Google accounts</button>
+      <button class="rail__link" data-view="lists" data-viewer-hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span>Contact lists</button>
+      <button class="rail__link" data-view="senders" data-role="admin" hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></span>Sending limits</button>
+      <button class="rail__link" data-view="knowledge" data-viewer-hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>Documents</button>
 
       <div class="rail__group">Insights</div>
       <button class="rail__link" data-view="stats"><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="21" x2="21" y2="21"/><rect x="5" y="11" width="4" height="10"/><rect x="11" y="6" width="4" height="15"/><rect x="17" y="14" width="4" height="7"/></svg></span>Statistics</button>
       <button class="rail__link" data-view="attendance"><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span>Calls</button>
-      <button class="rail__link" data-view="campaign-crm"><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>Campaign CRM</button>
+      <button class="rail__link" data-view="campaign-crm"><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>Campaign contacts</button>
       <button class="rail__link" data-view="deliverability" data-role="admin" hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>Deliverability</button>
       <button class="rail__link" data-view="advisor" data-role="admin" hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="2.5"/></svg></span>Assistant</button>
 
-      <div class="rail__group">Workspace</div>
-      <button class="rail__link" data-view="team" data-role="admin" hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>People</button>
-      <button class="rail__link" data-view="settings"><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span>Settings</button>
+      <div class="rail__group" data-viewer-hidden>Workspace</div>
+      <button class="rail__link" data-view="team" data-role="admin" hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>Team</button>
+      <button class="rail__link" data-view="settings" data-viewer-hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span>Settings</button>
     </nav>
   </aside>
 
@@ -180,7 +181,7 @@
           <label class="field"><span class="field__label">Contact list</span><select id="inviteList"><option value="">Select a contact list…</option></select></label>
           <div class="field">
             <span class="field__label">Groups</span>
-            <div id="inviteSegments" role="group" aria-label="Segments"><p class="muted">Choose a list to see its segments.</p></div>
+            <div id="inviteSegments" role="group" aria-label="Groups"><p class="muted">Choose a list to see its groups.</p></div>
           </div>
           <div class="invite-preview" id="inviteRecipients" aria-live="polite">Select a list to preview recipients.</div>
           <div class="field" id="inviteReinviteWrap" hidden>
@@ -189,12 +190,12 @@
             <div class="reinvite-list muted" id="invitePrevList"></div>
           </div>
           <div class="field">
-            <label class="daychk"><input type="checkbox" id="inviteBatch" /><span>Send in batches (one event per account per round)</span></label>
+            <label class="daychk"><input type="checkbox" id="inviteBatch" /><span>Send in rounds instead of all at once</span></label>
             <div class="invite-row" id="inviteBatchFields" hidden>
-              <label class="field"><span class="field__label">Recipients per account per round</span><input type="number" id="inviteBatchSize" min="1" max="1000" value="300" /></label>
-              <label class="field"><span class="field__label">Wait between rounds (hours)</span><input type="number" id="inviteBatchDelay" min="0" step="1" value="24" /></label>
+              <label class="field"><span class="field__label">People per account, each round</span><input type="number" id="inviteBatchSize" min="1" max="1000" value="300" /></label>
+              <label class="field"><span class="field__label">Hours between rounds</span><input type="number" id="inviteBatchDelay" min="0" step="1" value="24" /></label>
             </div>
-            <span class="field__hint">Each account creates one event per round. Anything left over is invited after the delay, and no round starts after the event begins.</span>
+            <span class="field__hint">Each account invites this many people per round; the rest follow after the wait. No new round starts once the event has begun.</span>
             <p class="field__hint" id="inviteBatchPreview" aria-live="polite"></p>
           </div>
         </div>
@@ -235,7 +236,7 @@
     <div class="page-head">
       <div>
         <h1 class="page-head__title">Calls &amp; attendance</h1>
-        <p class="page-head__sub">See who joined, then send the results to GHL.</p>
+        <p class="page-head__sub">See who joined, then send the results to GoHighLevel.</p>
       </div>
       <div class="page-head__actions">
         <div class="menu-wrap">
@@ -359,7 +360,7 @@
   <section id="view-campaign-crm" class="view" hidden>
     <div class="page-head">
       <div>
-        <h1 class="page-head__title">Campaign CRM</h1>
+        <h1 class="page-head__title">Campaign contacts</h1>
         <p class="page-head__sub">Who replied, who came, and what they did in the linked call.</p>
       </div>
       <button class="btn btn--outline" id="crmExport">Export CSV</button>
@@ -372,8 +373,8 @@
   <section id="view-senders" class="view" hidden>
     <div class="page-head">
       <div>
-        <h1 class="page-head__title">Sending accounts</h1>
-        <p class="page-head__sub">Decide how many invitations each Google account is allowed to send.</p>
+        <h1 class="page-head__title">Sending limits</h1>
+        <p class="page-head__sub">Daily caps, sending hours and domains for each linked Google account.</p>
       </div>
     </div>
     <div id="sendersList"></div>
@@ -383,7 +384,7 @@
   <section id="view-team" class="view" hidden>
     <div class="page-head">
       <div>
-        <h1 class="page-head__title">People</h1>
+        <h1 class="page-head__title">Team</h1>
         <p class="page-head__sub">Invite teammates and choose what they can see.</p>
       </div>
       <button class="btn btn--primary" id="newMemberBtn">+ Invite someone</button>
@@ -394,15 +395,15 @@
     <h2 class="section-title">Invitations not yet accepted</h2>
     <div id="teamInvites"></div>
 
-    <h2 class="section-title">How invitations get sent</h2>
+    <h2 class="section-title">How team invitations are emailed</h2>
 
     <div class="card">
       <h3 class="detail__sub" style="margin-top:0">System email (via GoHighLevel)</h3>
-      <p class="muted">Sends team invites through GoHighLevel. Calendar invitations are unaffected — those go out from your own Google accounts.</p>
+      <p class="muted">Team invites and password-reset emails go out through your GoHighLevel account. This doesn't affect webinar invitations — those are sent from your own Google accounts.</p>
 
-      <label class="field"><span class="field__label">API token</span><input id="sysEmailToken" type="password" autocomplete="off" placeholder="Paste the private integration token" /></label>
+      <label class="field"><span class="field__label">GoHighLevel API token</span><input id="sysEmailToken" type="password" autocomplete="off" placeholder="Paste the private integration token" /><span class="field__hint">In GoHighLevel: Settings → Private Integrations.</span></label>
       <div class="sender__grid">
-        <label class="field"><span class="field__label">Location ID</span><input id="sysEmailLocation" placeholder="ve9EPM428h8vShlRW1KT" /></label>
+        <label class="field"><span class="field__label">GoHighLevel Location ID</span><input id="sysEmailLocation" placeholder="ve9EPM428h8vShlRW1KT" /></label>
         <label class="field"><span class="field__label">From email</span><input id="sysEmailFrom" placeholder="info@connect.vibesuite.io" /></label>
         <label class="field"><span class="field__label">From name</span><input id="sysEmailFromName" placeholder="Vibesuite" /></label>
       </div>
@@ -411,7 +412,7 @@
       <label class="field"><span class="field__label">Subject</span><input id="sysEmailSubject" /></label>
       <label class="field"><span class="field__label">Body</span><textarea id="sysEmailBody" rows="9" spellcheck="false"></textarea></label>
       <div class="daychks" id="sysEmailChips"></div>
-      <p class="muted">Plain text — links are made clickable automatically. The body must include {{inviteUrl}} or nobody can accept.</p>
+      <p class="muted">Plain text — links become clickable automatically. Keep {{inviteUrl}} in the body: it's the link people click to join.</p>
 
       <p class="muted" id="sysEmailStatus"></p>
       <div class="conn__actions">
@@ -423,10 +424,14 @@
       <div class="invite-result" id="sysEmailResult" hidden></div>
     </div>
 
-    <div class="card" style="margin-top:1rem">
-      <h3 class="detail__sub" style="margin-top:0">Fallback webhook</h3>
-      <p class="muted">If a GoHighLevel send fails, invites still go to this inbound webhook.</p>
-      <label class="field"><span class="field__label">Webhook URL for invitations (GHL)</span><input id="teamWebhookUrl" placeholder="https://services.leadconnectorhq.com/hooks/…" /></label>
+    <button type="button" class="advanced-toggle" style="margin-top:1rem" data-fold aria-expanded="false" aria-controls="teamWebhookCard">
+      <span>Backup delivery (webhook)</span>
+      <span class="muted">Optional</span>
+      <span class="advanced-toggle__state">Show</span>
+    </button>
+    <div class="card advanced-body" id="teamWebhookCard" hidden>
+      <p class="muted" style="margin-top:0">If the email above can't be sent, the invite is passed to this GoHighLevel inbound webhook instead, so a workflow can deliver it.</p>
+      <label class="field"><span class="field__label">Inbound webhook URL</span><input id="teamWebhookUrl" placeholder="https://services.leadconnectorhq.com/hooks/…" /></label>
       <p class="muted" id="teamWebhookStatus"></p>
       <div class="conn__actions">
         <button class="btn btn--ghost btn--sm" id="teamWebhookTest">Send test</button>
@@ -450,27 +455,27 @@
     <ol class="steps" id="steps">
       <li class="step is-active" data-step="1"><span class="step__num">1</span> Google account</li>
       <li class="step" data-step="2"><span class="step__num">2</span> GoHighLevel</li>
-      <li class="step" data-step="3"><span class="step__num">3</span> Automatic actions</li>
+      <li class="step" data-step="3"><span class="step__num">3</span> Automations (optional)</li>
     </ol>
     <form id="wizardForm" novalidate>
       <div class="step-panel" data-panel="1">
         <label class="field"><span class="field__label">Name</span><input name="name" placeholder="e.g. Main webinar calendar" /></label>
-        <label class="field"><span class="field__label">Google Calendar ID <em class="req">*</em></span><input name="googleCalendarId" placeholder="owner@domain.com or primary" required /></label>
+        <label class="field"><span class="field__label">Google Calendar ID <em class="req">*</em></span><input name="googleCalendarId" placeholder="owner@domain.com or primary" required /><span class="field__hint">Usually the account's email address, or "primary" for its main calendar. You'll sign in to Google after this.</span></label>
       </div>
       <div class="step-panel" data-panel="2" hidden>
-        <label class="field"><span class="field__label">GHL Location ID</span><input name="ghlLocationId" placeholder="locationId" /></label>
+        <label class="field"><span class="field__label">GoHighLevel Location ID</span><input name="ghlLocationId" placeholder="e.g. ve9EPM428h8vShlRW1KT" /><span class="field__hint">In GoHighLevel: Settings → Business Profile, or the ID after /location/ in the address bar.</span></label>
         <fieldset class="field">
-          <legend class="field__label">GHL authentication</legend>
+          <legend class="field__label">How to connect GoHighLevel</legend>
           <label class="radio"><input type="radio" name="ghlAuthType" value="api_token" checked /> Private integration token</label>
-          <label class="radio"><input type="radio" name="ghlAuthType" value="oauth" /> OAuth (Marketplace)</label>
+          <label class="radio"><input type="radio" name="ghlAuthType" value="oauth" /> Sign in with GoHighLevel (Marketplace app)</label>
         </fieldset>
-        <label class="field" id="ghlTokenField"><span class="field__label">GHL API token</span><input name="ghlApiToken" type="password" placeholder="Paste private integration token" /></label>
+        <label class="field" id="ghlTokenField"><span class="field__label">GoHighLevel API token</span><input name="ghlApiToken" type="password" placeholder="Paste private integration token" /><span class="field__hint">In GoHighLevel: Settings → Private Integrations → create one with Contacts, Calendars and Workflows access.</span></label>
       </div>
       <div class="step-panel" data-panel="3" hidden>
-        <p class="hint">Optional GHL workflow webhook URLs per RSVP branch. Leave blank to skip.</p>
-        <label class="field"><span class="field__label">Webhook — Yes (accepted)</span><input name="webhookYes" placeholder="https://services.leadconnectorhq.com/hooks/…" /></label>
-        <label class="field"><span class="field__label">Webhook — Maybe (tentative)</span><input name="webhookMaybe" placeholder="https://…/hooks/maybe" /></label>
-        <label class="field"><span class="field__label">Webhook — No (declined)</span><input name="webhookNo" placeholder="https://…/hooks/no" /></label>
+        <p class="hint">Optional — you can skip this and add it later. Paste the inbound webhook URL of a GoHighLevel workflow to start it whenever someone replies.</p>
+        <label class="field"><span class="field__label">When someone says Yes</span><input name="webhookYes" placeholder="https://services.leadconnectorhq.com/hooks/…" /></label>
+        <label class="field"><span class="field__label">When someone says Maybe</span><input name="webhookMaybe" placeholder="https://…/hooks/maybe" /></label>
+        <label class="field"><span class="field__label">When someone says No</span><input name="webhookNo" placeholder="https://…/hooks/no" /></label>
       </div>
     </form>
     <div class="modal__foot">
@@ -501,12 +506,12 @@
 <div class="backdrop" id="verifyEmailTest" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="verifyEmailTestTitle">
     <div class="modal__head">
-      <h2 class="modal__title" id="verifyEmailTestTitle">Test GHL email verification</h2>
+      <h2 class="modal__title" id="verifyEmailTestTitle">Test email verification</h2>
       <button class="icon-btn" data-close="verifyEmailTest" aria-label="Close">&times;</button>
     </div>
     <p class="muted" id="verifyEmailTestIntro"></p>
     <label class="field"><span class="field__label">Email address</span><input id="verifyEmailTestAddress" type="email" placeholder="person@example.com" /></label>
-    <p class="muted">GHL charges this check to the location wallet — about $0.0025 per address at $2.50 per 1,000. This is a pre-send check, not a bounce.</p>
+    <p class="muted">GoHighLevel charges this check to the location wallet — about $0.0025 per address at $2.50 per 1,000. This is a pre-send check, not a bounce.</p>
     <div class="invite-result" id="verifyEmailTestResult" hidden></div>
     <div class="modal__foot">
       <span class="spacer"></span>
@@ -525,18 +530,25 @@
     </div>
     <form id="editForm" novalidate>
       <label class="field"><span class="field__label">Name</span><input name="name" /></label>
-      <label class="field"><span class="field__label">Google Calendar ID</span><input name="googleCalendarId" /></label>
-      <label class="field"><span class="field__label">GHL Location ID</span><input name="ghlLocationId" /></label>
-      <fieldset class="field">
-        <legend class="field__label">GHL authentication</legend>
-        <label class="radio"><input type="radio" name="ghlAuthType" value="api_token" /> Private integration token</label>
-        <label class="radio"><input type="radio" name="ghlAuthType" value="oauth" /> OAuth (Marketplace)</label>
-      </fieldset>
-      <label class="field" id="editTokenField"><span class="field__label">GHL API token</span><input name="ghlApiToken" type="password" placeholder="Leave blank to keep current" /></label>
-      <p class="hint">Webhook URLs — leave blank to remove.</p>
-      <label class="field"><span class="field__label">Webhook — Yes (accepted)</span><input name="webhookYes" /></label>
-      <label class="field"><span class="field__label">Webhook — Maybe (tentative)</span><input name="webhookMaybe" /></label>
-      <label class="field"><span class="field__label">Webhook — No (declined)</span><input name="webhookNo" /></label>
+      <label class="field"><span class="field__label">Google Calendar ID</span><input name="googleCalendarId" /><span class="field__hint">Usually the account's email address, or "primary" for its main calendar.</span></label>
+      <button type="button" class="advanced-toggle" data-fold aria-expanded="false" aria-controls="editAdvanced">
+        <span>GoHighLevel connection &amp; webhooks</span>
+        <span class="muted" id="editAdvancedHint"></span>
+        <span class="advanced-toggle__state">Show</span>
+      </button>
+      <div id="editAdvanced" class="advanced-body" hidden>
+        <label class="field"><span class="field__label">GoHighLevel Location ID</span><input name="ghlLocationId" /><span class="field__hint">In GoHighLevel: Settings → Business Profile, or the ID after /location/ in the address bar.</span></label>
+        <fieldset class="field">
+          <legend class="field__label">How to connect GoHighLevel</legend>
+          <label class="radio"><input type="radio" name="ghlAuthType" value="api_token" /> Private integration token</label>
+          <label class="radio"><input type="radio" name="ghlAuthType" value="oauth" /> Sign in with GoHighLevel (Marketplace app)</label>
+        </fieldset>
+        <label class="field" id="editTokenField"><span class="field__label">GoHighLevel API token</span><input name="ghlApiToken" type="password" placeholder="Leave blank to keep current" /><span class="field__hint">In GoHighLevel: Settings → Private Integrations.</span></label>
+        <p class="hint">Optional: a GoHighLevel workflow webhook for each reply. Leave a field blank to turn it off.</p>
+        <label class="field"><span class="field__label">When someone says Yes</span><input name="webhookYes" placeholder="https://services.leadconnectorhq.com/hooks/…" /></label>
+        <label class="field"><span class="field__label">When someone says Maybe</span><input name="webhookMaybe" /></label>
+        <label class="field"><span class="field__label">When someone says No</span><input name="webhookNo" /></label>
+      </div>
     </form>
     <div class="modal__foot">
       <a class="btn btn--ghost" id="editReconnectGoogle" href="#">Reconnect Google</a>
@@ -556,14 +568,14 @@
     </div>
     <div id="automationsBody">
       <fieldset class="field">
-        <legend class="field__label">GHL integration method</legend>
-        <label class="radio"><input type="radio" name="deliveryMode" value="both" /> Both API + webhooks (default)</label>
-        <label class="radio"><input type="radio" name="deliveryMode" value="api" /> API only</label>
-        <label class="radio"><input type="radio" name="deliveryMode" value="webhook" /> Webhooks only</label>
+        <legend class="field__label">How replies reach GoHighLevel</legend>
+        <label class="radio"><input type="radio" name="deliveryMode" value="both" /> Update GoHighLevel directly and start webhooks (recommended)</label>
+        <label class="radio"><input type="radio" name="deliveryMode" value="api" /> Only update GoHighLevel directly (status and tags)</label>
+        <label class="radio"><input type="radio" name="deliveryMode" value="webhook" /> Only start webhooks</label>
       </fieldset>
 
       <h3 class="detail__sub">Rules</h3>
-      <p class="hint">Each rule fires its webhook when ALL of its conditions match an RSVP change. Fields and values come from the integration catalog.</p>
+      <p class="hint">Each rule starts its webhook when a reply matches all of its conditions — for example, "said Yes" and "event title contains Masterclass".</p>
       <div id="rulesList"></div>
       <button class="btn btn--ghost btn--sm" id="addRuleBtn">+ Add rule</button>
 
@@ -616,7 +628,7 @@
       <button class="icon-btn" data-close="verifyList" aria-label="Close">&times;</button>
     </div>
     <p class="muted" id="verifyListIntro"></p>
-    <label class="field"><span class="field__label">GHL location that pays</span><select id="verifyListConnection"></select></label>
+    <label class="field"><span class="field__label">GoHighLevel location that pays</span><select id="verifyListConnection"></select></label>
     <p class="muted" id="verifyListEstimate"></p>
     <div class="invite-result" id="verifyListResult" hidden></div>
     <div class="modal__foot">
@@ -723,7 +735,7 @@
     </label>
     <label class="field"><span class="field__label">After-call action account</span>
       <select id="editSessionActionConnection"><option value="">Same as Google account</option></select>
-      <span class="field__hint">All attendees are tagged and added to workflows in this account's GHL location. Changing it reloads this account's action template.</span>
+      <span class="field__hint">All attendees are tagged and added to workflows in this account's GoHighLevel location. Changing it reloads this account's action template.</span>
     </label>
     <label class="field" id="editSessionHostWrap" hidden><span class="field__label">Zoom host</span>
       <select id="editSessionHost"><option value="">Automatic</option></select>
@@ -744,7 +756,7 @@
       <h2 class="modal__title" id="sessionResultWebhooksTitle">Post-call webhooks</h2>
       <button class="icon-btn" data-close="sessionResultWebhooks" aria-label="Close">&times;</button>
     </div>
-    <p class="muted">Every matching person gets one POST to the URL for their result. Leave a field blank to turn that result off. This works without a GHL account.</p>
+    <p class="muted">Every matching person gets one POST to the URL for their result. Leave a field blank to turn that result off. This works without a GoHighLevel account.</p>
     <form id="sessionResultWebhooksForm" novalidate>
       <label class="field"><span class="field__label">Attended → webhook URL</span><input name="attended" placeholder="https://hooks.example.com/attended" /></label>
       <label class="field"><span class="field__label">Brief visit → webhook URL</span><input name="partial" placeholder="https://hooks.example.com/brief-visit" /></label>
@@ -791,7 +803,7 @@
       <label class="field"><span class="field__label">Google account</span><select name="connectionId" id="sessionConnection"></select></label>
       <label class="field"><span class="field__label">After-call action account</span>
         <select name="attendanceActionConnectionId" id="sessionActionConnection"></select>
-        <span class="field__hint">Supplies the GHL location for every attendee on this call. Defaults to the Google account.</span>
+        <span class="field__hint">Supplies the GoHighLevel location for every attendee on this call. Defaults to the Google account.</span>
       </label>
       <label class="field" id="sessionZoomHostWrap" hidden><span class="field__label">Zoom host</span><select name="zoomUserId" id="sessionZoomHost"><option value="">Automatic</option></select></label>
       <label class="field"><span class="field__label">Link to an invitation (optional)</span><select name="inviteId" id="sessionInvite"><option value="">None</option></select></label>
@@ -818,7 +830,7 @@
       </div>
       <p class="hint" id="attendanceActionsSummary">Tags on · no workflows · no call report webhook.</p>
 
-      <h3 class="detail__sub">1. Label results in GHL</h3>
+      <h3 class="detail__sub">1. Label results in GoHighLevel</h3>
       <p class="hint">One tag per result. Blank uses the server defaults; a blank Brief visit tag falls back to the Attended tag.</p>
       <div class="sender__grid">
         <label class="field"><span class="field__label">Attended</span><input id="attTagAttended" placeholder="attended" /></label>
@@ -826,7 +838,7 @@
         <label class="field"><span class="field__label">No-show</span><input id="attTagNoShow" placeholder="no-show" /></label>
         <label class="field"><span class="field__label">Walk-in</span><input id="attTagNotInvited" placeholder="not-invited" /></label>
       </div>
-      <label class="field"><span class="field__label">Copy the result to a GHL field (optional)</span><input id="attCustomField" placeholder="GHL custom field id" /></label>
+      <label class="field"><span class="field__label">Copy the result to a GoHighLevel field (optional)</span><input id="attCustomField" placeholder="GoHighLevel custom field ID" /></label>
 
       <h3 class="detail__sub">2. Add people to workflows</h3>
       <p class="hint">Add the workflows this action set may use, then write rules that choose one. First enabled match wins.</p>
@@ -879,9 +891,9 @@
       <div id="attAdvancedBody" class="advanced-body" hidden>
         <h4 class="detail__sub">How tags are sent</h4>
         <fieldset class="field">
-          <label class="radio"><input type="radio" name="attendanceDeliveryMode" value="both" /> API + webhooks (default)</label>
-          <label class="radio"><input type="radio" name="attendanceDeliveryMode" value="api" /> API only</label>
-          <label class="radio"><input type="radio" name="attendanceDeliveryMode" value="webhook" /> Webhooks only</label>
+          <label class="radio"><input type="radio" name="attendanceDeliveryMode" value="both" /> Update GoHighLevel directly and start webhooks (recommended)</label>
+          <label class="radio"><input type="radio" name="attendanceDeliveryMode" value="api" /> Only update GoHighLevel directly</label>
+          <label class="radio"><input type="radio" name="attendanceDeliveryMode" value="webhook" /> Only start webhooks</label>
           <p class="hint">Controls tags and per-person webhooks. Workflows and AI matching are separate.</p>
         </fieldset>
 
@@ -938,10 +950,10 @@
       <label class="field"><span class="field__label">Name (optional)</span><input name="name" /></label>
       <label class="field"><span class="field__label">Role</span>
         <select name="role">
-          <option value="viewer">Viewer — read only</option>
-          <option value="member">Member — product access only</option>
-          <option value="admin">Admin — can invite &amp; manage members</option>
-          <option value="owner">Owner — full control</option>
+          <option value="viewer">Viewer — sees results, can't change anything (best for clients)</option>
+          <option value="member">Member — runs campaigns, contact lists and calls</option>
+          <option value="admin">Admin — also manages accounts, settings and the team</option>
+          <option value="owner">Owner — full control, including billing and deleting the workspace</option>
         </select>
       </label>
     </form>
@@ -1072,18 +1084,18 @@
       </label>
     </div>
     <div class="field">
-      <label class="daychk"><input type="checkbox" id="campBatch" /><span>Send in bulk rounds (one event per variant)</span></label>
+      <label class="daychk"><input type="checkbox" id="campBatch" /><span>Send in rounds instead of all at once</span></label>
       <div class="invite-row" id="campBatchFields" hidden>
-        <label class="field"><span class="field__label">Apply the size to</span>
+        <label class="field" id="campBatchModeWrap"><span class="field__label">With several versions, count people</span>
           <select id="campBatchMode">
-            <option value="per_variant">Each variant event</option>
-            <option value="per_account">All variants combined</option>
+            <option value="per_variant">Per version (each version gets this many)</option>
+            <option value="per_account">Across all versions combined</option>
           </select>
         </label>
-        <label class="field"><span class="field__label" id="campBatchSizeLabel">Recipients per variant event</span><input type="number" id="campBatchSize" min="1" max="1000" value="300" /></label>
-        <label class="field"><span class="field__label">Wait between rounds (hours)</span><input type="number" id="campBatchDelay" min="0" step="1" value="24" /></label>
+        <label class="field"><span class="field__label" id="campBatchSizeLabel">People per account, each round</span><input type="number" id="campBatchSize" min="1" max="1000" value="300" /></label>
+        <label class="field"><span class="field__label">Hours between rounds</span><input type="number" id="campBatchDelay" min="0" step="1" value="24" /></label>
       </div>
-      <span class="field__hint" id="campBatchHint">Each active variant creates its own event with up to 300 recipients. Leave this off for one blast per account, sized by Max per day.</span>
+      <span class="field__hint" id="campBatchHint">Off: each account sends up to its Max per day, every day, until everyone is invited.</span>
     </div>
     <div class="field"><span class="field__label">Who this will reach</span><div id="campAudience" aria-live="polite"><span class="muted">Pick a contact list to see who will be invited.</span></div></div>
     <div class="field"><span class="field__label">When it will finish</span><div id="campPlan" aria-live="polite"><span class="muted">Pick a contact list and at least one sending account to see the pace.</span></div>
@@ -1096,8 +1108,8 @@
     <p class="field__hint" id="campTzHint"></p>
     <label class="field"><span class="field__label">Description</span><textarea class="rich-text" id="campDesc" rows="2" placeholder="Agenda, speaker, what to expect..."></textarea></label>
     <div class="field">
-      <label class="daychk"><input type="checkbox" id="campVariantsOn" /><span>Test different copy (unlimited variants)</span></label>
-      <span class="field__hint">A is the subject and description above. Add as many alternates as you like (B, C, D, E…). Each active variant creates its own calendar event per sending account, and can carry its own Zoom registration link.</span>
+      <label class="daychk"><input type="checkbox" id="campVariantsOn" /><span>A/B test the subject and description</span></label>
+      <span class="field__hint">Version A is the subject and description above. Add more versions (B, C, …) to compare which one gets more Yes replies. Each version goes out as its own calendar event from each sending account, and can have its own Zoom registration link.</span>
       <label class="field" id="campVariantALinkWrap" hidden><span class="field__label">Variant A Zoom registration link (optional)</span><input id="campVariantALink" placeholder="Leave blank to use the linked call" /></label>
       <div id="campVariantsList"></div>
       <p class="field__hint" id="campVariantsHint" hidden></p>
@@ -1166,27 +1178,27 @@
   </div>
 </div>
 
-<!-- Campaign bulk rounds -->
+<!-- Campaign sending rounds -->
 <div class="backdrop" id="campRoundsModal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="campRoundsTitle">
     <div class="modal__head">
-      <h2 class="modal__title" id="campRoundsTitle">Bulk sending rounds</h2>
+      <h2 class="modal__title" id="campRoundsTitle">Send in rounds</h2>
       <button class="icon-btn" data-close="campRoundsModal" aria-label="Close">&times;</button>
     </div>
     <div class="field">
-      <label class="daychk"><input type="checkbox" id="campRoundsEnabled" /><span>Send in bulk rounds</span></label>
-      <span class="field__hint">When off, the campaign uses one blast per account, sized by its Max per day.</span>
+      <label class="daychk"><input type="checkbox" id="campRoundsEnabled" /><span>Send in rounds instead of all at once</span></label>
+      <span class="field__hint">Rounds spread a big list over time, so replies and your sending reputation can keep up.</span>
     </div>
     <div id="campRoundsFields">
-      <label class="field"><span class="field__label">Apply the size to</span>
+      <label class="field" id="campRoundsModeWrap"><span class="field__label">With several versions, count people</span>
         <select id="campRoundsMode">
-          <option value="per_variant">Each variant event</option>
-          <option value="per_account">All variants combined</option>
+          <option value="per_variant">Per version (each version gets this many)</option>
+          <option value="per_account">Across all versions combined</option>
         </select>
       </label>
       <div class="invite-row">
-        <label class="field"><span class="field__label" id="campRoundsSizeLabel">Recipients per variant event</span><input type="number" id="campRoundsSize" min="1" max="1000" value="300" /></label>
-        <label class="field"><span class="field__label">Wait between rounds (hours)</span><input type="number" id="campRoundsDelay" min="0" step="1" value="24" /></label>
+        <label class="field"><span class="field__label" id="campRoundsSizeLabel">People per account, each round</span><input type="number" id="campRoundsSize" min="1" max="1000" value="300" /></label>
+        <label class="field"><span class="field__label">Hours between rounds</span><input type="number" id="campRoundsDelay" min="0" step="1" value="24" /></label>
       </div>
     </div>
     <p class="hint" id="campRoundsHint"></p>
@@ -1408,6 +1420,7 @@
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
+<script src="/static/friendlyError.js"></script>
 <script src="/static/rateTone.js"></script>
 <script src="/static/rsvpChart.js"></script>
 <script src="/static/app.js"></script>

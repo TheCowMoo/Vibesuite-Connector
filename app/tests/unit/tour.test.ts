@@ -139,7 +139,8 @@ describe('guided tour wiring', () => {
   });
 
   it('keeps the rail groups open, because the tour points at their children', () => {
-    const groups = [...indexHtml.matchAll(/class="rail__group">([^<]+)</g)].map((m) => m[1]);
+    // Groups may carry data-viewer-hidden: viewers lose the whole group along with its links.
+    const groups = [...indexHtml.matchAll(/class="rail__group"[^>]*>([^<]+)</g)].map((m) => m[1]);
     expect(groups).toEqual(['Set up', 'Insights', 'Workspace']);
 
     // A collapsing group would make its children zero-sized, and tourPaint() treats that as

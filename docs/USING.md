@@ -24,7 +24,7 @@ Google accounts (who sends) + Contact list (who receives) + Event details
                  └──► calendar invites go out, paced per mailbox
                           └──► replies are mirrored to GoHighLevel
                                    └──► attendance is pulled from Zoom
-                                            └──► Campaign CRM joins reply + attendance + notes per person
+                                            └──► Campaign contacts joins reply + attendance + notes per person
                                                      └──► Statistics rolls it all up
 ```
 
@@ -32,13 +32,13 @@ Google accounts (who sends) + Contact list (who receives) + Event details
 
 - **Documents** — brand and product notes the AI reads when it sorts a list or drafts an invitation. Better
   documents make better groups and better copy.
-- **Campaign CRM** — a per-person workbench for one campaign: RSVP, Zoom attendance, sending account, copy
+- **Campaign contacts** — a per-person workbench for one campaign: RSVP, Zoom attendance, sending account, copy
   variant, campaign notes and follow-up. Every campaign also has the same view under **Details → People**.
 - **Deliverability** (owner/admin) — what the internet can verify about the domains behind your sending
   accounts: SPF, DKIM, DMARC, MX and public domain blocklists.
 - **Assistant** (owner/admin) — reviews recent activity and proposes changes you can apply.
-- **People** (owner/admin) — workspace members, per-workspace roles and invitations. This is different
-  from **Campaign CRM → People**: one manages panel users, the other manages the humans on a campaign.
+- **Team** (owner/admin) — workspace members, per-workspace roles and invitations. This is different
+  from **Campaign contacts → People**: one manages panel users, the other manages the humans on a campaign.
 - **Settings** — workspace name/branding, plan and usage, audit, archived workspaces, AI provider/key,
   Zoom mode and hosts, and security. Members see only the read-only workspace/plan summary; viewers
   see the same read-only view and cannot change anything.
@@ -132,7 +132,7 @@ Optional, but this is where the value compounds:
 3. The Campaigns tab needs at least one account in `active` state before it will let you create a campaign,
    and every campaign also has a per-account on/off switch for who actually sends.
 
-### Sending accounts
+### Sending limits
 
 This is where the mailbox limits live (`owner`/`admin` only; visible to everyone while auth is off):
 
@@ -402,7 +402,7 @@ What the run does:
 | **Unchecked** | No result; invited with a warning |
 
 Campaigns and one-off invitations apply the same warning-only policy. The campaign detail shows the
-checked/excluded counts, **Campaign CRM → People** has a per-person Verified chip, and Statistics has
+checked/excluded counts, **Campaign contacts → People** has a per-person Verified chip, and Statistics has
 an **Email verification** card. None of these numbers is a bounce rate.
 
 **Troubleshooting**
@@ -435,9 +435,9 @@ open the tabs and read the numbers. (With auth disabled everyone is effectively 
 | Also invite people who were already invited | Off by default; see the rules below |
 | Start sending | **As soon as I press Begin sending**, or **At a specific time** |
 | Stop sending by (optional) | A hard deadline; presets add +1 day / +3 days / +1 week |
-| Send in bulk rounds | Optional: every sending account gets its own round, one event per active variant |
-| Round sizing / wait between rounds | Choose **Each variant event** (300 per event) or **All variants combined** (300 total per account, split). Defaults 300 and 24 h |
-| Test different copy (unlimited variants) | Optional: A is the subject/description above; add B, C, D, E… to split the audience evenly |
+| Send in rounds instead of all at once | Optional: every sending account gets its own round, one event per active variant |
+| People per round / hours between rounds | Choose **Per version** (300 per event) or **Across all versions combined** (300 total per account, split) — this choice only appears when you test two or more versions. Defaults 300 and 24 h |
+| A/B test the subject and description | Optional: A is the subject/description above; add B, C, D, E… to split the audience evenly |
 | Who this will reach | Live count, already minus anyone invited before |
 | When it will finish | Live estimate from the selected mailboxes and their caps |
 | Email subject / Description | What the invitation says. The description supports the same formatting toolbar (bold, italic, underline, lists, links) |
@@ -460,16 +460,16 @@ fast 10% mailbox.
 numbers you approve are the numbers that get frozen. If the estimate lands after your deadline, add a
 mailbox, raise a cap, or move the deadline — before starting.
 
-If **Send in bulk rounds** is on, the estimate shows roughly how many rounds there will be and when the last
-one starts. The size applies either to **each variant event** (300 per event, so two variants target 600 per
-account per round) or to **all variants combined** (300 total per account, split across the variants). Each
+If **Send in rounds instead of all at once** is on, the estimate shows roughly how many rounds there will be and when the last
+one starts. The size applies either to **per version** (300 per event, so two variants target 600 per
+account per round) or to **across all versions combined** (300 total per account, split across the variants). Each
 sending account has its **own 24-hour timer**, started only after that account actually sends a round. A blocked
 account does not use up its day just because another account sent. If an account’s **Max per day** is below the
 round target, its event will be smaller; the wizard warns about that before you create the campaign.
 
 ### Testing copy (unlimited variants)
 
-Tick **Test different copy (unlimited variants)** in the campaign wizard to add alternates to the
+Tick **A/B test the subject and description** in the campaign wizard to add alternates to the
 subject/description above (variant A). On **Begin sending**, recipients are split as evenly as possible
 across all variants and each active variant gets its own calendar event per account. With batching, the
 per-event limit is shared across the variants, so N variants on one account produce N smaller events in
@@ -576,7 +576,7 @@ From then on the background scheduler sends. You do not need to keep the panel o
 ### 3. Watch it
 
 Each card shows a progress bar, `Sent X of Y · Z still waiting · N accounts`, a status chip, and — when
-something fails — a `N didn't go through` chip. With bulk rounds on, a **Next round** chip shows the earliest
+something fails — a `N didn't go through` chip. With sending rounds on, a **Next round** chip shows the earliest
 account’s next round; **Details** shows each account’s own next round. **Details** also opens the funnel and the
 per-mailbox breakdown.
 
@@ -592,7 +592,7 @@ per-mailbox breakdown.
 | **Ended** | Stopped for good; nothing more will send | Details only |
 
 The `⋯` menu holds the occasional actions: **Add / Change Zoom host**, **Add / Change stop time** (both only
-while the campaign is live), **Set up / Edit bulk rounds** (draft, scheduled or paused campaigns), **End
+while the campaign is live), **Send in rounds / Edit sending rounds** (draft, scheduled or paused campaigns), **End
 sending**, **Delete**.
 
 - **Pause** stops new sends immediately. Nothing is lost, and a bulk-round campaign keeps each account’s next
@@ -620,9 +620,9 @@ You set the ceiling; the scheduler decides the moment-to-moment order.
 - **One blast per account.** The daily headroom goes on one Calendar event (one per active copy variant).
   There is no hidden 100- or 200-recipient split; the next event only happens when the daily cap reopens.
 - **Batch delays** keep send passes from being back-to-back. **Warm-up** raises a new mailbox's daily cap gradually.
-- **Bulk rounds add a second ceiling.** A campaign sends at most the per-round target from each account, then
+- **Sending rounds add a second ceiling.** A campaign sends at most the per-round target from each account, then
   waits. Choose whether that target is **per variant event** (300 each, so two variants target 600 per account
-  per round) or **all variants combined** (300 total, split across variants). The daily cap still applies, so a
+  per round) or **across all versions combined** (300 total, split across variants). The daily cap still applies, so a
   100/day cap with a 300 round sends 100 in that round and takes longer than the caps alone would. Each account
   has its own timer; one account sending does not delay another. Rounds never start at or after the event.
 - **One mailbox is one resource.** When several campaigns share it, each gets a fair slice of the allowance,
@@ -656,7 +656,7 @@ You set the ceiling; the scheduler decides the moment-to-moment order.
 11. **A round is one event per account per variant, not one event overall.** Without copy variants, three
     accounts create three events per round, each with its own event ID; attendance reads all of them. Each
     active variant adds another event per account. Each account has its own 24-hour round timer.
-12. **Copy variants add events, not a fixed recipient total.** In **Each variant event** mode, every event has
+12. **Copy variants add events, not a fixed recipient total.** In **Per version** mode, every event has
     its own target, so N variants at 300 can send up to `N × 300` per account per round. In **All variants
     combined** mode, the target is the total per account and is split across the variants. The daily cap still
     limits the account. There is no four-variant limit.
@@ -678,12 +678,12 @@ invited → sent / failed / still queued
 Everything is broken down **per sending mailbox**, because every recipient row remembers which account
 created the calendar event.
 
-### Campaign CRM (People)
+### Campaign contacts (People)
 
 The CRM answers the next question after the funnel: **what should I do about this person?** It joins the
 frozen recipient, the Google RSVP, the linked Zoom report, the campaign note and the RSVP history on one
 row. Open it from **Details → People**, from the **People** action on a campaign card, or from the
-**Campaign CRM** item under *Insights* (which adds a campaign picker).
+**Campaign contacts** item under *Insights* (which adds a campaign picker).
 
 The tab shows 10 people at a time; the full view shows 50. Both use the same rows and filters.
 
@@ -787,7 +787,7 @@ your AI provider if one is configured; without one, the built-in checks still ru
 - campaigns at risk of missing their stop time.
 
 Information-only cards have **Open** and **Ignore**, but no **Do it**. **Open** is a safe server-generated link:
-a campaign, Campaign CRM, a call, the list, or the pre-send **Copy Coach**. Copy Coach opens only for a draft or
+a campaign, Campaign contacts, a call, the list, or the pre-send **Copy Coach**. Copy Coach opens only for a draft or
 scheduled campaign; Statistics never edits copy after sending starts. Only totals and aggregate copy-feature
 labels are used — never contact details, subject lines or descriptions.
 
@@ -868,7 +868,7 @@ separate list of domains to maintain.
 Consumer domains (`gmail.com`, `outlook.com`, `yahoo.com` and similar) show **Managed by Google**. Their checks
 are displayed for information but are never treated as something you can fix. Accounts whose calendar hides
 the domain (`primary`, or a `*.calendar.google.com` resource calendar) appear under **Accounts without a
-sending domain**, with a link back to Sending accounts.
+sending domain**, with a link back to Sending limits.
 
 What this page cannot tell you: inbox placement, a Google Postmaster score, or how Google's sending IPs are
 regarded. Google sends these invitations from its own infrastructure, so an IP blacklist would test Google,
@@ -914,7 +914,7 @@ planner in each wizard already accounts for the caps, so trust *When it will fin
 | Large list stays on "Sorting" | The background worker is processing AI batches, or the worker is not running | Wait and watch the row count; if it never moves, check `docker compose logs app-worker --tail 100` and that the worker was rebuilt |
 | Large list failed | An AI provider/rate-limit/format error occurred after retries | Press **Retry**; completed batches are reused. Check Settings → AI if it repeats |
 | Begin sending refuses: audience empty | Everyone was already invited, or the chosen groups are empty | Enable re-inviting, or pick a different list/groups |
-| Campaign is "Sending" but nothing goes out | Outside sending hours, caps already used by another campaign, or the mailbox is paused/cooling | Check **Sending accounts**; wait for the window or add a mailbox |
+| Campaign is "Sending" but nothing goes out | Outside sending hours, caps already used by another campaign, or the mailbox is paused/cooling | Check **Sending limits**; wait for the window or add a mailbox |
 | `N didn't go through` chip | Some recipients failed (bad address, provider refusal, expired Google authorization) | Open **See who failed and why**; reconnect the account if the error says `invalid_grant`; failures re-queue automatically |
 | Scheduled campaign is Paused with a reason | Its audience was empty at activation | Fix the audience, then Resume |
 | Invitations fail with `invalid_grant` | The sending account's Google OAuth refresh token expired or was revoked (often after 7 days while the OAuth app is in Testing) | **Google accounts → ⋯ → Reconnect Google**; publish the OAuth consent screen to production; for a service account, check its key and domain-wide delegation |

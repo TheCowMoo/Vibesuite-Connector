@@ -261,14 +261,32 @@
   }
 
 
+  function friendly(status, raw) {
+    return FriendlyError.friendlyError(status, raw, { role: currentRole() });
+  }
+
   function api(path, opts) {
-    return fetch(path, opts).then(function (res) {
+    return fetch(path, opts).catch(function () {
+      throw new Error(friendly(0, ''));
+    }).then(function (res) {
 
       if (res.status === 413) {
         throw new Error('That request is too large. For a large contact list, use the file picker so it uploads in chunks.');
       }
       return res.json().catch(function () { return {}; }).then(function (data) {
-        if (!res.ok) throw new Error(data.error || res.statusText);
+        if (!res.ok) {
+          // A session that expires mid-use sends the person back to sign in instead of
+          // leaving every button failing. Auth endpoints report their own 401s.
+          if (res.status === 401 && authState.enabled && authState.authenticated && path.indexOf('/api/auth/') !== 0) {
+            authState.authenticated = false;
+            showAuthGate('login');
+          }
+          var err = new Error(friendly(res.status, data.error || res.statusText));
+          err.status = res.status;
+          err.raw = data.error;
+          err.details = data.details;
+          throw err;
+        }
         return data;
       });
     });
@@ -293,6 +311,10 @@
 
   /* ---- Navigation ---- */
   function showView(name) {
+    if (isViewer() && (VIEWER_HIDDEN_VIEWS[name] || name === 'team' || name === 'senders'
+        || name === 'advisor' || name === 'deliverability')) {
+      name = 'stats';
+    }
     if (name === 'team' && authState.enabled && !isAdmin()) name = 'connections';
     if (name === 'senders' && authState.enabled && !isAdmin()) name = 'connections';
     if (name === 'advisor' && authState.enabled && !isAdmin()) name = 'connections';
@@ -427,7 +449,7 @@
       if (privileged) {
         items += '<a class="menu__item" href="/oauth/google/start?connectionId=' + encodeURIComponent(c.id) + '">' + icon('calendar') + '<span>Reconnect Google</span></a>';
         if (c.ghlAuthType === 'oauth') {
-          items += '<a class="menu__item" href="/oauth/ghl/start?connectionId=' + encodeURIComponent(c.id) + '">' + icon('link') + '<span>Connect GHL</span></a>';
+          items += '<a class="menu__item" href="/oauth/ghl/start?connectionId=' + encodeURIComponent(c.id) + '">' + icon('link') + '<span>Connect GoHighLevel</span></a>';
         }
         items += menuBtn('attendanceAutomations', 'After-call action templates', 'sliders', c.id);
         items += menuBtn('verifyEmailTest', 'Test email verification', 'check', c.id);
@@ -441,7 +463,7 @@
           '<div class="conn__head"><span class="conn__name">' + esc(c.name) + '</span>' + statusChip(c.status) + '</div>' +
           '<div class="conn__meta">' +
             '<span class="conn__cal">' + icon('calendar') + esc(c.googleCalendarId) + '</span>' +
-            badge('Google · ' + googleAuth) + badge('GHL · ' + ghlAuth) +
+            badge('Google · ' + googleAuth) + badge('GoHighLevel · ' + ghlAuth) +
           '</div>' +
         '</div>' +
         '<div class="conn__actions">' +
@@ -481,7 +503,7 @@
     $$('.step').forEach(function (s) { s.classList.toggle('is-active', Number(s.dataset.step) === n); });
     $$('.step-panel').forEach(function (p) { p.hidden = Number(p.dataset.panel) !== n; });
     $('#wizardBack').hidden = n === 1;
-    $('#wizardNext').textContent = n === WIZARD_STEPS ? 'Create connection' : 'Next';
+    $('#wizardNext').textContent = n === WIZARD_STEPS ? 'Link Google account' : 'Next';
     var checked = $('input[name="ghlAuthType"]:checked');
     $('#ghlTokenField').hidden = checked && checked.value === 'oauth';
   }
@@ -517,7 +539,7 @@
       }
     };
     api('/api/connections', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function () { closeModal('wizard'); toast('Connection created', 'success'); return load(); })
+      .then(function () { closeModal('wizard'); toast('Google account linked', 'success'); return load(); })
       .catch(function (err) { toast(err.message, 'error'); });
   });
 
@@ -546,8 +568,8 @@
     var rows = [
       ['Calendar ID', c.googleCalendarId],
       ['Google auth', googleAuth],
-      ['GHL auth', ghlAuth],
-      ['GHL location ID', c.ghlLocationId || '—'],
+      ['GoHighLevel sign-in', ghlAuth],
+      ['GoHighLevel location ID', c.ghlLocationId || '—'],
       ['Webhook — Yes', webhooks.yes || '—'],
       ['Webhook — Maybe', webhooks.maybe || '—'],
       ['Webhook — No', webhooks.no || '—'],
@@ -569,7 +591,7 @@
     if (!c) return;
     verifyEmailTestId = id;
     document.getElementById('verifyEmailTestIntro').textContent =
-      'Checks one address through GHL before a list-wide run. It uses the GHL location on this account' +
+      'Checks one address through GoHighLevel before a list-wide run. It uses the GoHighLevel location on this account' +
       (c.ghlLocationId ? ' (' + c.ghlLocationId + ')' : ' — no location id is set') + '.';
     document.getElementById('verifyEmailTestAddress').value = '';
     var out = document.getElementById('verifyEmailTestResult');
@@ -593,7 +615,7 @@
       '<strong>' + esc(v.address) + ' — ' + esc(v.result) + '</strong>' +
       '<div>Risk: ' + esc(v.risk) + (reasons ? ' · ' + esc(reasons) : '') + '</div>' +
       '<div class="muted">' +
-        (v.isEmailValid ? 'GHL says this address is valid.' : 'GHL does not consider this address valid.') +
+        (v.isEmailValid ? 'GoHighLevel says this address is valid.' : 'GoHighLevel does not consider this address valid.') +
       '</div>';
   }
 
@@ -641,8 +663,31 @@
     $('[name="webhookMaybe"]', f).value = w.maybe || '';
     $('[name="webhookNo"]', f).value = w.no || '';
     toggleEditToken();
+    var hookCount = ['yes', 'maybe', 'no'].filter(function (k) { return !!w[k]; }).length;
+    $('#editAdvancedHint').textContent = !c.ghlLocationId
+      ? 'Not set up yet'
+      : (authType === 'oauth' ? 'Signed in' : 'Private token') + ' · ' +
+        (hookCount ? hookCount + ' reply webhook' + (hookCount === 1 ? '' : 's') : 'no webhooks');
+    // Open the fold straight away when GoHighLevel still needs setting up.
+    setFold($('#editForm [data-fold]'), !c.ghlLocationId);
     openModal('edit');
   }
+
+  /* ---- "Advanced" folds: a [data-fold] button toggles the element named by aria-controls ---- */
+  function setFold(toggle, open) {
+    if (!toggle) return;
+    var body = document.getElementById(toggle.getAttribute('aria-controls'));
+    if (body) body.hidden = !open;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    var state = toggle.querySelector('.advanced-toggle__state');
+    if (state) state.textContent = open ? 'Hide' : 'Show';
+  }
+  document.addEventListener('click', function (e) {
+    var toggle = e.target.closest && e.target.closest('[data-fold]');
+    if (!toggle) return;
+    e.preventDefault();
+    setFold(toggle, toggle.getAttribute('aria-expanded') !== 'true');
+  });
 
   function toggleEditToken() {
     var checked = $('#editForm input[name="ghlAuthType"]:checked');
@@ -669,7 +714,7 @@
       }
     };
     api('/api/connections/' + editId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function () { closeModal('edit'); toast('Connection updated', 'success'); return load(); })
+      .then(function () { closeModal('edit'); toast('Google account updated', 'success'); return load(); })
       .catch(function (err) { toast(err.message, 'error'); });
   });
 
@@ -1260,10 +1305,10 @@
     } else if (action === 'verifyEmailTest') {
       openVerifyEmailTest(id);
     } else if (action === 'delete') {
-      confirmDialog('Delete connection?', 'This connection and its watch channel will be removed. Its Google watch channel expires on its own.', 'Delete').then(function (ok) {
+      confirmDialog('Remove this Google account?', 'Replies from this calendar will stop syncing to GoHighLevel. You can link it again later.', 'Remove').then(function (ok) {
         if (!ok) return;
         api('/api/connections/' + id, { method: 'DELETE' })
-          .then(function () { toast('Connection deleted', 'success'); return load(); })
+          .then(function () { toast('Google account removed', 'success'); return load(); })
           .catch(function (err) { toast(err.message, 'error'); });
       });
     }
@@ -1452,14 +1497,14 @@
     wrap.innerHTML = '';
     var segs = (result && Array.isArray(result.segments)) ? result.segments : [];
     if (!segs.length) {
-      wrap.innerHTML = '<p class="muted">This list has no segments yet — run Segment first.</p>';
+      wrap.innerHTML = '<p class="muted">This list hasn’t been sorted into groups yet — press Sort into groups on the Contact lists page.</p>';
       return;
     }
     var box = document.createElement('div');
     box.className = 'seg-pick';
     var all = document.createElement('label');
     all.className = 'seg-pick__row seg-pick__all';
-    all.innerHTML = '<input type="checkbox" id="inviteSegAll" checked /> <span class="seg-pick__name">All segments</span><span class="seg-pick__count">' + segs.length + ' groups</span>';
+    all.innerHTML = '<input type="checkbox" id="inviteSegAll" checked /> <span class="seg-pick__name">All groups</span><span class="seg-pick__count">' + segs.length + ' groups</span>';
     box.appendChild(all);
     segs.forEach(function (s) {
       var rows = typeof s.count === 'number' ? s.count : (Array.isArray(s.rows) ? s.rows.length : 0);
@@ -1758,7 +1803,7 @@
     var composer = document.getElementById('inviteComposer');
     var problem = null;
     if (!inviteConnections.length) {
-      problem = { title: 'No active connections', text: 'You need at least one active Google Calendar connection to send invites from.', cta: 'Go to Connections', view: 'connections' };
+      problem = { title: 'No Google accounts linked', text: 'You need at least one active Google account to send invites from.', cta: 'Go to Google accounts', view: 'connections' };
     } else if (!inviteLists.length) {
       problem = { title: 'No contact lists ready', text: 'Upload your contacts and sort them into groups first, then come back here to invite them.', cta: 'Go to Contact lists', view: 'lists' };
     }
@@ -1869,7 +1914,7 @@
   document.getElementById('inviteList').addEventListener('change', function () {
     var id = this.value;
     if (!id) {
-      document.getElementById('inviteSegments').innerHTML = '<p class="muted">Choose a list to see its segments.</p>';
+      document.getElementById('inviteSegments').innerHTML = '<p class="muted">Choose a list to see its groups.</p>';
       document.getElementById('inviteRecipients').textContent = 'Pick a contact list to see who will be invited.';
       // This path writes the preview directly, so the counts feeding the button must be cleared here too.
       inviteRecipientCount = 0;
@@ -2911,7 +2956,7 @@
           return;
         }
         if (a.status === 'skipped' && /different workflow/i.test(a.error || '')) {
-          confirmDialog('Add a second workflow?', 'This person already has a workflow for this call. GHL may run both. Continue?', 'Add anyway').then(function (ok) {
+          confirmDialog('Add a second workflow?', 'This person already has a workflow for this call. GoHighLevel may run both. Continue?', 'Add anyway').then(function (ok) {
             if (ok) send(true).catch(function (e) { toast(e.message, 'error'); });
           });
           return;
@@ -4098,7 +4143,7 @@
       : 'CREDENTIALS_ENCRYPTION_KEY is not set — stored tokens are not encrypted.';
     return '<div class="card"><h3 class="card__title">Security</h3>' +
       '<p class="muted"><span class="dot ' + (ok ? 'dot--success' : 'dot--danger') + '"></span>' + esc(msg) + '</p>' +
-      '<p class="muted">Google webhooks are validated via per-connection channel tokens.</p></div>';
+      '<p class="muted">Google’s change notifications are checked against a secret token for each Google account.</p></div>';
   }
 
   /* ---- Lists & Knowledge ---- */
@@ -4155,7 +4200,7 @@
     var pct = total ? Math.max(1, Math.min(100, Math.round((checked / total) * 100))) : 0;
     return '<div class="gauge"><div class="gauge__bar"><span style="width:' + pct + '%"></span></div>' +
       '<div class="gauge__label">Verified <strong>' + checked.toLocaleString() + '</strong> of ' +
-      total.toLocaleString() + ' · ' + (v.billableChecks || 0).toLocaleString() + ' GHL checks · ~$' +
+      total.toLocaleString() + ' · ' + (v.billableChecks || 0).toLocaleString() + ' GoHighLevel checks · ~$' +
       Number(v.estimatedCostUsd || 0).toFixed(2) + '</div></div>';
   }
 
@@ -4227,7 +4272,7 @@
         '</div>' +
         '<div class="conn__actions">' +
           '<button class="btn btn--primary btn--sm" data-action="segment" data-id="' + esc(l.id) + '" data-rows="' + (l.rowCount || 0) + '"' + (running ? ' disabled' : '') + '>' +
-            (running ? 'Sorting…' : failed ? 'Retry' : 'Segment') + '</button>' +
+            (running ? 'Sorting…' : failed ? 'Try again' : 'Sort into groups') + '</button>' +
           (running ? '<button class="btn btn--ghost btn--sm" data-action="cancelSegment" data-id="' + esc(l.id) + '">Cancel</button>' : '') +
           (l.hasResult
             ? (verifyRunning
@@ -4329,13 +4374,13 @@
       ? conns.map(function (c) {
           return '<option value="' + esc(c.id) + '">' + esc(c.name) + ' — ' + esc(c.ghlLocationId) + '</option>';
         }).join('')
-      : '<option value="">No GHL connection with a location id</option>';
+      : '<option value="">No Google account is linked to a GoHighLevel location yet</option>';
     if (v.connectionId && conns.some(function (c) { return c.id === v.connectionId; })) {
       sel.value = v.connectionId;
     }
 
     document.getElementById('verifyListIntro').textContent =
-      'Checks this list’s email addresses through GHL before sending. This is a pre-send check, not a bounce.';
+      'Checks this list’s email addresses through GoHighLevel before sending. This is a pre-send check, not a bounce.';
     var cap = Number(listVerifyConfig.maxPerRun || 10000);
     var costPer1000 = Number(listVerifyConfig.costPer1000 || 2.5);
     var checks = Math.min(unchecked, cap);
@@ -4356,7 +4401,7 @@
     if (!verifyListId) return;
     var connectionId = document.getElementById('verifyListConnection').value;
     if (!connectionId) {
-      toast('No GHL connection with a location id', 'error');
+      toast('No Google account is linked to a GoHighLevel location yet', 'error');
       return;
     }
     var btn = document.getElementById('verifyListStart');
@@ -4403,7 +4448,7 @@
   }
 
   function renderSegments(result) {
-    if (!result) return '<p class="muted">No result yet — run Segment first.</p>';
+    if (!result) return '<p class="muted">Not sorted yet — press Sort into groups.</p>';
     var segs = result.segments;
     if (!Array.isArray(segs) || !segs.length) {
       return '<pre class="snapshot">' + esc(JSON.stringify(result, null, 2)) + '</pre>';
@@ -4429,7 +4474,7 @@
           }).join('') + '</tbody></table>';
       }
       return '<div class="seg" data-open="false">' +
-        '<div class="seg__head"><span class="seg__chev">' + icon('chevron') + '</span><span class="seg__name">' + esc(seg.name || ('Segment ' + (i + 1))) + '</span><span class="seg__count">' + count.toLocaleString() + ' rows</span></div>' +
+        '<div class="seg__head"><span class="seg__chev">' + icon('chevron') + '</span><span class="seg__name">' + esc(seg.name || ('Group ' + (i + 1))) + '</span><span class="seg__count">' + count.toLocaleString() + ' rows</span></div>' +
         '<div class="seg__reason">' + esc(seg.reason || '') + '</div>' +
         '<div class="seg__rows">' + table + previewNote + '</div>' +
         '</div>';
@@ -4764,7 +4809,7 @@
     else if (btn.dataset.action === 'sendInvite') goToInvite(id);
     else if (btn.dataset.action === 'viewResult') viewListResult(id);
     else if (btn.dataset.action === 'deleteList') {
-      confirmDialog('Delete list?', 'This list and its segmentation result will be removed.', 'Delete').then(function (ok) {
+      confirmDialog('Delete list?', 'This list and its groups will be removed.', 'Delete').then(function (ok) {
         if (!ok) return;
         api('/api/lists/' + id, { method: 'DELETE' }).then(function () { toast('List deleted', 'success'); loadLists(); }).catch(function (err) { toast(err.message, 'error'); });
       });
@@ -5026,6 +5071,21 @@
     return authState.role || (authState.user && authState.user.role) || 'member';
   }
 
+  function isViewer() {
+    return authState.enabled && currentRole() === 'viewer';
+  }
+
+  var ROLE_LABELS = { owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer (view only)' };
+  function roleLabel(role) {
+    return ROLE_LABELS[role] || role;
+  }
+
+  // Viewers are client stakeholders: they see results, not the set-up screens they cannot change.
+  var VIEWER_HIDDEN_VIEWS = { invites: true, connections: true, lists: true, knowledge: true, settings: true };
+  function homeView() {
+    return isViewer() ? 'stats' : 'campaigns';
+  }
+
   function isOwner() {
     return currentRole() === 'owner';
   }
@@ -5094,7 +5154,7 @@
     var wrap = document.getElementById('accountWrap');
     wrap.hidden = !authState.user;
     if (authState.user) {
-      document.getElementById('accountName').textContent = (authState.user.name || authState.user.email) + ' · ' + currentRole();
+      document.getElementById('accountName').textContent = (authState.user.name || authState.user.email) + ' · ' + roleLabel(currentRole());
       document.getElementById('accountBtn').textContent = initials(authState.user.name || authState.user.email);
     }
     renderWorkspaceChrome();
@@ -5102,9 +5162,12 @@
     var privileged = isAdmin() || !authState.enabled;
     $$('.rail__link[data-role="admin"]').forEach(function (b) { b.hidden = !privileged; });
     $$('[data-admin]').forEach(function (b) { b.hidden = !privileged; });
+    var viewer = isViewer();
+    $$('[data-viewer-hidden]').forEach(function (el) { el.hidden = viewer; });
+    document.getElementById('viewOnlyBadge').hidden = !viewer;
     var connectionSub = document.querySelector('#view-connections .page-head__sub');
     if (connectionSub && !privileged && authState.enabled) {
-      connectionSub.textContent = 'A workspace admin links sending accounts. Ask them to connect one for this client.';
+      connectionSub.textContent = 'A workspace admin links Google accounts. Ask them to link one for this workspace.';
     }
     var deliverabilityLink = document.querySelector('.rail__link[data-view="deliverability"]');
     if (deliverabilityLink && authState.workspace && authState.workspace.plan
@@ -5113,7 +5176,7 @@
     }
     loadCatalog();
     load();
-    showView('campaigns');
+    showView(homeView());
     if (authState.enabled && authState.authenticated && !authState.workspace) openWorkspaceCreate();
   }
 
@@ -5739,7 +5802,7 @@
           (manageable
             ? '<select data-role-for="' + esc(u.id) + '" aria-label="Role">' +
                 roleOptions.map(function (r) {
-                  return '<option value="' + r + '"' + (r === u.role ? ' selected' : '') + '>' + r + '</option>';
+                  return '<option value="' + r + '"' + (r === u.role ? ' selected' : '') + '>' + esc(roleLabel(r)) + '</option>';
                 }).join('') +
               '</select>' +
               '<button class="btn btn--outline btn--sm" data-action="resetUserPassword" data-id="' + esc(u.id) + '">Reset password</button>' +
@@ -6396,7 +6459,7 @@
         return '<div class="domain-unresolved"><div><strong>' + esc(u.name) + '</strong>' +
           '<p class="muted">' + esc(u.reason) + '</p></div>' +
           '<button class="btn btn--ghost btn--sm" data-action="setSendingDomain" data-id="' + esc(u.connectionId) + '">' +
-          'Set sending domain in Sending accounts</button></div>';
+          'Set sending domain in Sending limits</button></div>';
       }).join('') + '</div>';
   }
 
@@ -6693,7 +6756,7 @@
       items += menuBtn('campDeadline', c.sendByAt ? 'Change stop time' : 'Add stop time', 'calendar', c.id);
     }
     if (c.status === 'draft' || c.status === 'scheduled' || c.status === 'paused') {
-      items += menuBtn('campRounds', c.eventBatchSize ? 'Edit bulk rounds' : 'Set up bulk rounds', 'calendar', c.id);
+      items += menuBtn('campRounds', c.eventBatchSize ? 'Edit sending rounds' : 'Send in rounds', 'calendar', c.id);
     }
     if (c.status === 'active' || c.status === 'paused') {
       items += menuBtn('campEnd', 'End sending', 'x', c.id, true);
@@ -6732,12 +6795,12 @@
     var hasList = campLists.some(function (l) { return l.hasResult; });
     var hasCall = campSessions.length > 0;
     var steps = [
-      { done: hasAccount, title: 'Connect a sending account', text: 'Each mailbox sends from its own Google calendar so replies and RSVPs land correctly.', view: 'connections', cta: 'Google accounts' },
-      { done: hasList, title: 'Upload and sort a contact list', text: 'Invite a list in segments and use verification before anything is sent.', view: 'lists', cta: 'Contact lists' },
+      { done: hasAccount, title: 'Link a Google account', text: 'Each mailbox sends from its own Google calendar so replies and RSVPs land correctly.', view: 'connections', cta: 'Google accounts' },
+      { done: hasList, title: 'Upload and sort a contact list', text: 'Invite a list group by group and verify emails before anything is sent.', view: 'lists', cta: 'Contact lists' },
       { done: hasCall, title: 'Add a call or webinar (optional)', text: 'Link the Zoom or WebinarGeek session so attendance and no-shows are tracked.', view: 'attendance', cta: 'Calls' }
     ];
     if (isAdmin()) {
-      steps.push({ done: false, title: 'Invite the client as a viewer', text: 'Viewers can see the workspace and its reporting, but cannot change or send anything.', view: 'team', cta: 'People' });
+      steps.push({ done: false, title: 'Invite the client as a viewer', text: 'Viewers can see the workspace and its reporting, but cannot change or send anything.', view: 'team', cta: 'Team' });
     }
     return '<div class="card onboarding">' +
       '<div><h3 class="card__title">Set up ' + esc((authState.workspace && authState.workspace.name) || 'this workspace') + '</h3>' +
@@ -7159,14 +7222,14 @@
               var n = typeof s.count === 'number' ? s.count : (Array.isArray(s.rows) ? s.rows.length : 0);
               return '<label class="daychk"><input type="checkbox" data-seg="' + esc(s.name) + '" /><span>' + esc(s.name) + ' (' + n + ')</span></label>';
             }).join('')
-          : '<span class="muted">This list has no segments yet — run Segment first.</span>';
+          : '<span class="muted">This list hasn’t been sorted into groups yet — press Sort into groups on the Contact lists page.</span>';
         $$('#campSegments input[data-seg]').forEach(function (cb) {
           cb.addEventListener('change', refreshCampAudience);
         });
         refreshCampAudience();
       })
       .catch(function () {
-        el.innerHTML = '<span class="muted">Could not load segments.</span>';
+        el.innerHTML = '<span class="muted">Could not load groups.</span>';
         refreshCampAudience();
       });
   }
@@ -7221,29 +7284,55 @@
     };
   }
 
+  /* ---- Sending in rounds: one plain-language description shared by the builder, the modal and the detail view ---- */
+  var ROUNDS_OFF_TEXT = 'Off: each account sends up to its Max per day, every day, until everyone is invited.';
+
+  function roundsSizeLabel(mode, variants) {
+    if (variants <= 1) return 'People per account, each round';
+    return mode === 'per_variant' ? 'People per version, each round' : 'People per account, each round (all versions)';
+  }
+
+  function roundsWaitText(hours) {
+    return hours > 0
+      ? 'then waits ' + hours + ' hour' + (hours === 1 ? '' : 's') + ' before the next round'
+      : 'then starts the next round right away';
+  }
+
+  /** e.g. "Each account invites up to 300 people, then waits 24 hours before the next round." */
+  function roundsDescription(mode, size, variants, hours) {
+    var who;
+    if (variants <= 1) {
+      who = 'Each account invites up to ' + size + ' people';
+    } else if (mode === 'per_variant') {
+      who = 'Each account sends each of the ' + variants + ' versions to up to ' + size + ' people (up to ' +
+        (size * variants) + ' in total)';
+    } else {
+      who = 'Each account invites up to ' + size + ' people, shared across ' + variants + ' versions';
+    }
+    return who + ', ' + roundsWaitText(hours) + '.';
+  }
+
   function refreshCampBatchUi() {
     var on = document.getElementById('campBatch').checked;
     var fields = document.getElementById('campBatchFields');
     if (fields) fields.hidden = !on;
+    var variants = campActiveVariantCount();
     var modeEl = document.getElementById('campBatchMode');
     var mode = modeEl ? modeEl.value : 'per_variant';
+    // The per-version/per-account choice only matters when more than one version is being tested.
+    var modeWrap = document.getElementById('campBatchModeWrap');
+    if (modeWrap) modeWrap.hidden = variants <= 1;
     var label = document.getElementById('campBatchSizeLabel');
-    if (label) label.textContent = mode === 'per_variant' ? 'Recipients per variant event' : 'Recipients per account per round';
+    if (label) label.textContent = roundsSizeLabel(mode, variants);
     var hint = document.getElementById('campBatchHint');
     if (!hint) return;
     if (!on) {
-      hint.textContent = 'Leave this off for one blast per account, sized by Max per day.';
+      hint.textContent = ROUNDS_OFF_TEXT;
       return;
     }
     var settings = campBatchSettings();
-    if (settings.mode === 'per_variant') {
-      hint.textContent = 'Each active variant creates its own event with up to ' + settings.size +
-        '. That is up to ' + settings.perAccount + ' per account per round with ' + settings.variants +
-        ' variant' + (settings.variants === 1 ? '' : 's') + '. Max per day still caps the round.';
-    } else {
-      hint.textContent = settings.size + ' total per account per round, split across ' + settings.variants +
-        ' variant' + (settings.variants === 1 ? '' : 's') + '. Max per day still caps the round.';
-    }
+    hint.textContent = roundsDescription(settings.mode, settings.size, settings.variants, settings.hours) +
+      ' Max per day still applies.';
   }
 
   function refreshCampPlan() {
@@ -7311,7 +7400,7 @@
         ' unassigned. Raise a Max or add another account.</span>';
     }
     if (!p.totalDays) {
-      return html + ' <span class="muted">Nothing can send at the moment — check the <strong>Sending accounts</strong> tab.</span>' + unassignedNote;
+      return html + ' <span class="muted">Nothing can send at the moment — check the <strong>Sending limits</strong> page.</span>' + unassignedNote;
     }
 
     html += ' <span class="muted">About <strong>' + p.totalDays + '</strong> ' + (p.totalDays === 1 ? 'day' : 'days') +
@@ -7322,16 +7411,10 @@
       var perRound = Math.max(1, batchInfo.perAccount * Math.max(1, batchInfo.accounts));
       var rounds = Math.max(1, Math.ceil(p.total / perRound));
       var lastStart = new Date(p.finishDate + 'T12:00:00').getTime() + (rounds - 1) * batchInfo.hours * 3600000;
-      var shape = batchInfo.mode === 'per_variant'
-        ? 'one event per variant with up to <strong>' + batchInfo.size + '</strong> recipients (up to <strong>' +
-          batchInfo.perAccount + '</strong> per account per round across ' + batchInfo.variants +
-          ' variant' + (batchInfo.variants === 1 ? '' : 's') + ')'
-        : '<strong>' + batchInfo.size + '</strong> total per account per round, split across ' + batchInfo.variants +
-          ' variant' + (batchInfo.variants === 1 ? '' : 's');
-      var waitText = batchInfo.hours > 0 ? 'waiting ' + batchInfo.hours + ' h between rounds' : 'with no wait between rounds';
-      html += '<br><span class="muted">Bulk rounds: ' + shape + ', ' + waitText + '. About <strong>' + rounds +
-        '</strong> round' + (rounds === 1 ? '' : 's') + '; the last one starts around ' + esc(prettyDate(lastStart)) +
-        ' (subject to each account’s caps).</span>';
+      html += '<br><span class="muted">Rounds: ' +
+        esc(roundsDescription(batchInfo.mode, batchInfo.size, batchInfo.variants, batchInfo.hours)) +
+        ' About <strong>' + rounds + '</strong> round' + (rounds === 1 ? '' : 's') +
+        '; the last one starts around ' + esc(prettyDate(lastStart)) + ' (depending on each account’s limits).</span>';
 
       var shortCaps = (p.senderCaps || []).filter(function (cap) {
         var allocated = p.allocation && p.allocation[cap.connectionId] ? p.allocation[cap.connectionId] : 0;
@@ -7342,8 +7425,8 @@
         html += '<br><span style="color:var(--warning)">' + shortCaps.map(function (cap) {
           return esc(connName(cap.connectionId)) + ' can send ' + Number(cap.capToday || cap.dailyCap || 0) + '/day';
         }).join(', ') + '. A full round needs <strong>' + batchInfo.perAccount +
-          '</strong> per account, so those events will be smaller. Raise <strong>Max per day</strong>' +
-          (batchInfo.mode === 'per_variant' ? ' or use fewer variants' : '') + '.</span>';
+          '</strong> per account, so their rounds will be smaller. Raise <strong>Max per day</strong>' +
+          (batchInfo.mode === 'per_variant' && batchInfo.variants > 1 ? ' or test fewer versions' : '') + '.</span>';
       }
     }
 
@@ -7500,7 +7583,7 @@
   function openCampaignWizard() {
     document.getElementById('campList').innerHTML = campLists.length
       ? campLists.map(function (l) {
-          return '<option value="' + esc(l.id) + '">' + esc(l.name) + (l.hasResult ? '' : ' — no segments yet') + '</option>';
+          return '<option value="' + esc(l.id) + '">' + esc(l.name) + (l.hasResult ? '' : ' — not sorted into groups yet') + '</option>';
         }).join('')
       : '<option value="">No lists yet</option>';
 
@@ -7645,7 +7728,7 @@
       var batchSize = Number(document.getElementById('campBatchSize').value);
       var batchHours = Number(document.getElementById('campBatchDelay').value);
       if (!Number.isFinite(batchSize) || batchSize < 1 || batchSize > 1000) {
-        toast('Round size must be between 1 and 1000', 'error');
+        toast('People per round must be between 1 and 1,000', 'error');
         return;
       }
       if (!Number.isFinite(batchHours) || batchHours < 0) {
@@ -7794,28 +7877,22 @@
     if (fields) fields.hidden = !enabled;
     var modeEl = document.getElementById('campRoundsMode');
     var mode = modeEl ? modeEl.value : 'per_variant';
+    var camp = campaignData.filter(function (c) { return c.id === campRoundsCampaignId; })[0];
+    var variants = camp && camp.copyVariants && camp.copyVariants.length ? camp.copyVariants.length : 1;
+    var modeWrap = document.getElementById('campRoundsModeWrap');
+    if (modeWrap) modeWrap.hidden = variants <= 1;
     var label = document.getElementById('campRoundsSizeLabel');
-    if (label) label.textContent = mode === 'per_variant' ? 'Recipients per variant event' : 'Recipients per account per round';
+    if (label) label.textContent = roundsSizeLabel(mode, variants);
     var hint = document.getElementById('campRoundsHint');
     if (!hint) return;
     if (!enabled) {
-      hint.textContent = 'One blast per account, sized by its Max per day.';
+      hint.textContent = ROUNDS_OFF_TEXT;
       return;
     }
-    var camp = campaignData.filter(function (c) { return c.id === campRoundsCampaignId; })[0];
-    var variants = camp && camp.copyVariants && camp.copyVariants.length ? camp.copyVariants.length : 1;
     var size = Math.max(1, Math.min(1000, Math.floor(Number(document.getElementById('campRoundsSize').value) || 300)));
     var hours = Math.max(0, Number(document.getElementById('campRoundsDelay').value) || 0);
-    var perAccount = mode === 'per_variant' ? size * variants : size;
-    hint.textContent = mode === 'per_variant'
-      ? 'Each account creates one event per variant with up to ' + size + '. That is up to ' + perAccount +
-        ' per account per round with ' + variants + ' variant' + (variants === 1 ? '' : 's') + '; Max per day still caps it.'
-      : size + ' total per account per round, split across ' + variants + ' variant' + (variants === 1 ? '' : 's') +
-        '; Max per day still caps it.';
-    hint.textContent += hours > 0
-      ? ' Each account waits ' + hours + ' h after its own round.'
-      : ' Each account can start its next round on the next scheduler pass.';
-    hint.textContent += ' Saving resets the next-round timer; the first round sends when the campaign next runs.';
+    hint.textContent = roundsDescription(mode, size, variants, hours) + ' Max per day still applies.' +
+      ' Saving restarts the wait; the next round goes out the next time the campaign runs.';
   }
 
   function openCampRounds(id) {
@@ -7843,7 +7920,7 @@
       var size = Number(document.getElementById('campRoundsSize').value);
       var hours = Number(document.getElementById('campRoundsDelay').value);
       if (!Number.isFinite(size) || size < 1 || size > 1000) {
-        toast('Round size must be between 1 and 1000', 'error');
+        toast('People per round must be between 1 and 1,000', 'error');
         return;
       }
       if (!Number.isFinite(hours) || hours < 0) {
@@ -7867,7 +7944,7 @@
     }))
       .then(function () {
         closeModal('campRoundsModal');
-        toast(enabled ? 'Bulk rounds saved' : 'Bulk rounds turned off', 'success');
+        toast(enabled ? 'Sending rounds saved' : 'Sending rounds turned off — sending all at once', 'success');
         campRoundsCampaignId = null;
         loadCampaigns();
         if (currentCampaignId === id) openCampaignDetail(id);
@@ -8026,7 +8103,7 @@
         return 'Not started yet, and this list has nobody to invite. Either everyone has already been invited, or the list has not been sorted into groups yet.';
       }
       if (!days) {
-        return 'Not started yet. <strong>' + total + '</strong> are ready to invite, but nothing can send at the moment — check the <strong>Sending accounts</strong> tab.';
+        return 'Not started yet. <strong>' + total + '</strong> are ready to invite, but nothing can send at the moment — check the <strong>Sending limits</strong> page.';
       }
       return 'Not started yet. <strong>' + total + '</strong> ' + (total === 1 ? 'person' : 'people') +
         ' are ready to invite — about <strong>' + days + '</strong> ' + dayWord + ', done by ' + esc(prettyDate(plan.finishDate)) + '.';
@@ -8036,7 +8113,7 @@
       return 'At this pace it will finish in about <strong>' + days + '</strong> ' + dayWord +
         ' — around ' + plan.dailyCapacity + ' a day, done by ' + esc(prettyDate(plan.finishDate)) + '.';
     }
-    return 'Nothing can send right now — check the <strong>Sending accounts</strong> tab. An account may be paused, resting, or outside its sending hours.';
+    return 'Nothing can send right now — check the <strong>Sending limits</strong> page. An account may be paused, resting, or outside its sending hours.';
   }
 
   /**
@@ -8047,17 +8124,8 @@
     if (!c.eventBatchSize) return '';
     var variants = c.copyVariants && c.copyVariants.length ? c.copyVariants.length : 1;
     var mode = c.batchSizeMode === 'per_variant' ? 'per_variant' : 'per_account';
-    var perAccount = mode === 'per_variant' ? c.eventBatchSize * variants : c.eventBatchSize;
     var hours = c.batchDelayMinutes ? c.batchDelayMinutes / 60 : 0;
-    var delay = hours > 0
-      ? 'every ' + hours + ' hour' + (hours === 1 ? '' : 's')
-      : 'with no wait between rounds';
-    var shape = mode === 'per_variant'
-      ? 'up to ' + c.eventBatchSize + ' per variant event (' + perAccount + ' per account per round with ' +
-        variants + ' variant' + (variants === 1 ? '' : 's') + ')'
-      : c.eventBatchSize + ' total per account per round, split across ' + variants +
-        ' variant' + (variants === 1 ? '' : 's');
-    return '<p class="muted">Bulk rounds: ' + esc(shape) + '; each account gets its own round ' + esc(delay) + '.</p>';
+    return '<p class="muted">Sending in rounds: ' + esc(roundsDescription(mode, c.eventBatchSize, variants, hours)) + '</p>';
   }
 
   function renderCampaignDetail(c, plan, stats) {
@@ -8427,7 +8495,7 @@
     var actions = ['<button type="button" class="btn btn--ghost btn--sm" data-crm-refresh>Refresh</button>'];
     if (mode === 'tab') {
       actions.push('<button type="button" class="btn btn--ghost btn--sm" data-crm-export>Export CSV</button>');
-      actions.push('<button type="button" class="btn btn--outline btn--sm" data-crm-open-full>Open full CRM</button>');
+      actions.push('<button type="button" class="btn btn--outline btn--sm" data-crm-open-full>Open all contacts</button>');
     }
     return '<div class="crm-toolbar">' +
       '<div class="conn__actions">' + actions.join('') + '</div></div>';
@@ -9104,7 +9172,7 @@
         '<div class="summary__item"><span class="summary__value summary__value--' + (uncertain ? 'warning' : 'neutral') + '">' + uncertain.toLocaleString() + '</span><span class="summary__label">catch-all / unknown</span></div>' +
         '<div class="summary__item"><span class="summary__value summary__value--' + (v.unchecked ? 'warning' : 'neutral') + '">' + (v.unchecked || 0).toLocaleString() + '</span><span class="summary__label">unchecked</span></div>' +
       '</div>' +
-      '<p class="muted">Pre-send GHL mailbox check, not a bounce. ' +
+      '<p class="muted">Pre-send GoHighLevel mailbox check, not a bounce. ' +
         (rates.undeliverable !== undefined ? rates.undeliverable + '% undeliverable · ' : '') +
         (rates.catchAll !== undefined ? rates.catchAll + '% catch-all · ' : '') +
         (rates.unknown !== undefined ? rates.unknown + '% unknown · ' : '') +
@@ -9888,7 +9956,7 @@
       showView('senders');
       return;
     }
-    showView('campaigns');
+    showView(homeView());
   }
 
   function renderAdvisor(d) {
@@ -10071,7 +10139,7 @@
     },
     {
       title: 'Bring your team in',
-      body: 'Invite the people who need access and choose whether they are an owner, an admin, or a member.'
+      body: 'Invite the people who need access and choose whether they are an owner, an admin, a member, or a viewer (view only — best for clients).'
     }
   ];
 
@@ -10521,7 +10589,7 @@
     withBusy(button, fetch(statsExportUrl(), { credentials: 'same-origin' }).then(function (res) {
       if (!res.ok) {
         return res.json().catch(function () { return {}; }).then(function (data) {
-          throw new Error(data.error || res.statusText || 'export failed');
+          throw new Error(friendly(res.status, data.error || res.statusText));
         });
       }
       var disposition = res.headers.get('Content-Disposition') || '';
@@ -10774,7 +10842,7 @@
         '<div class="summary__item"><span class="summary__value summary__value--' + (uncertain ? 'warning' : 'neutral') + '">' + uncertain.toLocaleString() + '</span><span class="summary__label">catch-all / unknown</span></div>' +
         '<div class="summary__item"><span class="summary__value summary__value--' + (v.unchecked ? 'warning' : 'neutral') + '">' + (v.unchecked || 0).toLocaleString() + '</span><span class="summary__label">unchecked (' + rate(v.unchecked, v.total) + '%)</span></div>' +
       '</div>' +
-      '<p class="muted">Pre-send GHL mailbox checks, not bounces. Undeliverable rate includes do-not-send; unchecked uses the total audience.</p>' +
+      '<p class="muted">Pre-send GoHighLevel mailbox checks, not bounces. Undeliverable rate includes do-not-send; unchecked uses the total audience.</p>' +
       (rows
         ? '<div class="table-scroll"><table class="map"><thead><tr><th>Campaign</th><th>Checked</th><th>Deliverable</th><th>Excluded</th><th>Catch-all / unknown</th><th>Unchecked</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
         : '');
