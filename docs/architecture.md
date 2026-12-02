@@ -1548,8 +1548,36 @@ link) is the voice-over version, driven by `public/walkthroughPlayer.js`:
 - **Never changes data:** it only opens things. `safeToClick()` refuses send, save, delete and
   dispatch selectors, and the pre-send summary it opens is answered with Cancel by `closeAllModals`.
 - **Controls:** Play/Pause (Space), Previous/Next (arrow keys), Captions, and Close (Esc).
+- **Sample data on an empty account:** if the account has no campaigns yet, starting the
+  walkthrough switches on sample data (`public/demoData.js`) for as long as it runs, so every line
+  points at something real-looking instead of an empty page. Closing the walkthrough reloads the
+  page on the account's own (empty) data. Accounts with campaigns always see their own data.
 - **Tests:** `tests/unit/walkthrough.test.ts` checks that the panel copy matches the source, that
   every cue's tab, element ids and dialog exist, and that no cue clicks anything unsafe.
+
+**First sign-in welcome:** `UserRecord.welcomeAnsweredAt` (`src/domain/welcome.ts`). While it is
+unset, `/api/auth/me`, login, accept-invite, setup and accept-signup all return `showWelcome: true`.
+The panel then opens the `#welcome` dialog: *Watch the walkthrough*, *Quick tour* or *Not now*. Any of
+those answers calls `POST /api/auth/welcome`, which sets the timestamp once. Closing with Esc doesn't
+count, so it is asked again next time. The answer is stored per person, not per browser. Those same
+responses now also carry `platformStaff`, so the client view applies right after sign-in, not only
+after a reload. `data-viewer-ok` exempts a primary button from the viewer-mode rule that hides them.
+
+**Sample data** (`public/demoData.js`, the `DemoData` global) is a made-up business, Brightpath:
+two Google accounts, three contact lists, three campaigns (sending, draft, finished), a synced call,
+1,180 people with full timelines, a team, and Assistant suggestions. Every count comes from the same
+generated people, so a campaign card, its call results, Campaign contacts and Statistics agree. Dates
+are relative to now. People use the reserved `example.com/.org/.net` domains.
+
+- **Switching it on:** the walkthrough on an empty account (above), or `/?demo=1` for a sales demo.
+  A pill at the top says *Sample data* and has **Leave sample data**, which reloads without it.
+- **How it works:** `api()` in `app.js` asks `DemoData.respond(method, url)` first. Reads it knows
+  are answered in the browser. **Every write is refused before it leaves the browser** with "This is
+  sample data, so nothing was saved or sent". That covers sends, saves and deletes; undo-delete and
+  the Statistics export are guarded too. Sign-in, plan and settings reads still go to the server.
+  Nothing about sample data is stored on the server.
+- **Tests:** `tests/unit/demoData.test.ts` covers blocked writes, what each walkthrough chapter needs,
+  the "said yes but didn't join" filter, and that every count agrees across pages.
 
 `tests/unit/tour.test.ts` reads the shipped `app.js` and `index.html` and asserts that every tour
 target exists in the markup, every tab exists, and every `help` index is real — which is what

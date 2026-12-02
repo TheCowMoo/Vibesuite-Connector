@@ -124,7 +124,7 @@
           "text": "While it's sending, you can Pause and Resume at any time, or press Send a batch to send the next batch right away. You don't need to keep this page open. Sending carries on without you." },
         { "id": "05-18-menu", "view": "campaigns", "target": "#campaignsList .conn [data-menu-btn]", "action": "open-menu",
           "text": "The three-dot menu has the occasional options: change the Zoom host, add a stop time, send in rounds, End sending, or Delete." },
-        { "id": "05-19-end-delete", "view": "campaigns", "target": "[data-action=\"campDelete\"]", "action": "spotlight",
+        { "id": "05-19-end-delete", "view": "campaigns", "target": "#campaignsList .conn [data-menu-btn]", "action": "open-menu",
           "text": "End sending stops a campaign for good. Invitations already sent stay in people's calendars. Delete removes the campaign completely, and again, you have ten seconds to undo." },
         { "id": "05-20-details", "view": "campaigns", "target": "[data-action=\"campDetail\"]", "action": "click",
           "text": "Details shows the full picture for a campaign: replies so far, progress for each account, when the next round is due, and how each version is doing. From there, People lists everyone on the campaign, and Export stats downloads the numbers." }
@@ -154,7 +154,7 @@
           "text": "Choose the period here: the last seven, thirty, or ninety days." },
         { "id": "07-03-kpis", "view": "stats", "target": "#statsKpis", "action": "spotlight",
           "text": "Across the top are the headline numbers: invitations sent, the Yes rate, how many people attended, and how many invitations are still waiting to go out. The colours show at a glance what's going well and what needs attention." },
-        { "id": "07-04-charts", "view": "stats", "target": ".cards-2col", "action": "spotlight",
+        { "id": "07-04-charts", "view": "stats", "target": "#view-stats .cards-2col", "action": "spotlight",
           "text": "Invitations per day shows your sending over time, and Replies breaks every answer down into Yes, Maybe, No, and no reply yet." },
         { "id": "07-05-tables", "view": "stats", "target": "#statsCampaigns", "action": "spotlight",
           "text": "Further down, you can compare your Google accounts, and see your top campaigns ranked by replies and attendance." },

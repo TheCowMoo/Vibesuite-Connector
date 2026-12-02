@@ -280,7 +280,26 @@
       .replace(/\bon the \w+ plan\b/g, 'on your plan');
   }
 
+  /* ---- Sample data (demoData.js) ----
+   * For demos and the walkthrough on an empty account. While it is on, reads come from the sample
+   * business and every write is refused here, so nothing can be sent, saved or deleted. */
+  var demoMode = { on: false, fromWalkthrough: false };
+
+  function demoAnswer(path, opts) {
+    if (!demoMode.on) return null;
+    var answer = DemoData.respond((opts && opts.method) || 'GET', path);
+    if (!answer) return null;
+    if (answer.blocked) {
+      var err = new Error(DemoData.BLOCKED_MESSAGE);
+      err.status = 0;
+      return Promise.reject(err);
+    }
+    return Promise.resolve(answer.data);
+  }
+
   function api(path, opts) {
+    var sample = demoAnswer(path, opts);
+    if (sample) return sample;
     return fetch(path, opts).catch(function () {
       throw new Error(friendly(0, ''));
     }).then(function (res) {
@@ -488,6 +507,7 @@
    * @param o.done    called after the server confirms
    */
   function deleteWithUndo(o) {
+    if (demoMode.on) { toast(DemoData.BLOCKED_MESSAGE, 'info'); return; }
     if (pendingDeletes[o.key]) return;
     var entry = { url: o.url, find: o.find };
     pendingDeletes[o.key] = entry;
@@ -5452,6 +5472,10 @@
         && authState.workspace.plan.limits && !authState.workspace.plan.limits.deliverabilityEnabled) {
       deliverabilityLink.hidden = true;
     }
+    // /?demo=1 shows the sample business (for sales demos) until "Leave sample data" is pressed.
+    try {
+      if (new URLSearchParams(window.location.search).has('demo')) enterDemo({ boot: true });
+    } catch (e) { /* old browser: no demo link */ }
     loadCatalog();
     load();
     showView(linkedView() || homeView());
@@ -5464,9 +5488,11 @@
         var rest = walkParams.toString();
         history.replaceState(null, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash);
         setTimeout(function () { startWalkthrough({ paused: true }); }, 400);
+        authState.showWelcome = false; // already watching: don't ask as well
       }
     } catch (e) { /* old browser: no deep link */ }
     if (authState.enabled && authState.authenticated && !authState.workspace) openWorkspaceCreate();
+    else if (authState.showWelcome) setTimeout(offerWelcome, 700);
   }
 
   function workspaceInitials(name) {
@@ -5869,6 +5895,8 @@
             role: r.role,
             workspace: r.workspace || null,
             workspaces: r.workspaces || [],
+            platformStaff: !!r.platformStaff,
+            showWelcome: !!r.showWelcome,
             needsSetup: false
           };
           history.replaceState(null, '', '/');
@@ -5915,6 +5943,8 @@
           role: r.role,
           workspace: r.workspace || null,
           workspaces: r.workspaces || [],
+          platformStaff: !!r.platformStaff,
+          showWelcome: !!r.showWelcome,
           needsSetup: false
         };
         if (inviteToken) {
@@ -9136,7 +9166,12 @@
         var hadCampaign = crmFullState.campaignId;
         var stillExists = hadCampaign && crmCampaigns.some(function (camp) { return camp.id === hadCampaign; });
         if (!stillExists) {
-          crmFullState = newCrmState(crmCampaigns.length ? crmCampaigns[0].id : null, CRM_FULL_LIMIT);
+          var first = crmCampaigns.length ? crmCampaigns[0].id : null;
+          // The sample opens on the campaign whose call has results, so there is someone to follow up.
+          if (demoMode.on && crmCampaigns.some(function (camp) { return camp.id === DemoData.preferredCrmCampaignId; })) {
+            first = DemoData.preferredCrmCampaignId;
+          }
+          crmFullState = newCrmState(first, CRM_FULL_LIMIT);
         }
         if (!crmCampaigns.length) {
           fillCrmCampaignPicker();
@@ -10728,6 +10763,48 @@
   $('#howItWorksTour').addEventListener('click', function () { closeModal('howItWorks'); tourStart(true); });
   $('#emptyTourCta').addEventListener('click', function () { tourStart(true); });
 
+  /** Whether this person's menu shows a tab (the walkthrough skips tabs they cannot open). */
+  function canSeeView(view) {
+    var link = document.querySelector('.rail__link[data-view="' + view + '"]');
+    return !!link && !link.hidden;
+  }
+
+  /* ---- First sign-in welcome ----
+   * Offered once per person (the answer is stored on their user record by /api/auth/welcome), so a
+   * new client is invited to the walkthrough on first sign-in and never nagged after that. */
+  function answerWelcome() {
+    authState.showWelcome = false;
+    closeModal('welcome');
+    api('/api/auth/welcome', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .catch(function () { /* worst case the offer shows once more next time */ });
+  }
+
+  function offerWelcome() {
+    if (!authState.showWelcome || demoMode.on || walkthrough.isOpen()) return;
+    // Length for this person's version (viewers skip the setup tabs), and whether it will use sample data.
+    fetch('/static/walkthrough/cues.json', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var secs = WalkthroughPlayer.playableCues(data, canSeeView).reduce(function (sum, c) {
+          return sum + WalkthroughPlayer.estimateSeconds(c.text) + 1;
+        }, 0);
+        document.getElementById('welcomeMinutes').textContent = String(Math.max(1, Math.round(secs / 60)));
+      })
+      .catch(function () { /* keep the default */ });
+    api('/api/campaigns')
+      .then(function (d) { document.getElementById('welcomeSample').hidden = (d.campaigns || []).length > 0; })
+      .catch(function () { /* leave the note hidden */ });
+    openModal('welcome');
+  }
+
+  document.getElementById('welcomeWatch').addEventListener('click', function () { answerWelcome(); startWalkthrough(); });
+  document.getElementById('welcomeTour').addEventListener('click', function () { answerWelcome(); tourStart(true); });
+  document.getElementById('welcomeLater').addEventListener('click', function () {
+    answerWelcome();
+    toast('You can watch the walkthrough any time from the ? at the top.', 'info');
+  });
+  document.getElementById('welcomeClose').addEventListener('click', function () { answerWelcome(); });
+
   /* ---- Audio walkthrough (walkthroughPlayer.js) ----
    * Narrated version of the tour: the voice-over cues drive the screen, and each recording's end
    * moves it on. Recordings live in public/walkthrough/audio/<cue id>.mp3. */
@@ -10745,18 +10822,64 @@
       if (cancel && openStack.indexOf('confirmBackdrop') !== -1) cancel.click();
       openStack.slice().reverse().forEach(function (id) { closeModal(id); });
     },
-    canSeeView: function (view) {
-      var link = document.querySelector('.rail__link[data-view="' + view + '"]');
-      return !!link && !link.hidden;
-    },
+    canSeeView: canSeeView,
     beforeStart: function () { tourStop(); closeAllMenus(); },
-    afterStop: function () { showView(homeView()); }
+    afterStop: function () {
+      // Sample data switched on just for the walkthrough goes away with it.
+      if (demoMode.on && demoMode.fromWalkthrough) { leaveDemo(); return; }
+      showView(homeView());
+    }
   });
 
+  /**
+   * An account with no campaigns yet would walk through empty pages, so the walkthrough brings in
+   * the sample business for its duration. Accounts with their own data see their own data.
+   */
   function startWalkthrough(opts) {
-    walkthrough.start(opts).catch(function (err) {
+    var ready = demoMode.on
+      ? Promise.resolve()
+      : api('/api/campaigns')
+        .then(function (d) { if (!(d.campaigns || []).length) enterDemo({ fromWalkthrough: true }); })
+        .catch(function () { /* can't tell: walk through whatever is there */ });
+    ready.then(function () { return walkthrough.start(opts); }).catch(function (err) {
       toast('The walkthrough could not start: ' + err.message, 'error');
     });
+  }
+
+  function showDemoBanner() {
+    if (document.getElementById('demoBanner')) return;
+    var bar = document.createElement('div');
+    bar.id = 'demoBanner';
+    bar.className = 'demo-banner';
+    bar.setAttribute('role', 'status');
+    bar.innerHTML = '<span><strong>Sample data</strong> · made-up business, nothing is saved or sent</span>' +
+      '<button type="button" class="btn btn--ghost btn--sm" id="demoLeave">Leave sample data</button>';
+    document.body.appendChild(bar);
+    document.getElementById('demoLeave').addEventListener('click', function () {
+      demoMode.fromWalkthrough = false; // leave once, below, not again from the walkthrough's stop
+      if (walkthrough.isOpen()) walkthrough.stop();
+      leaveDemo();
+    });
+  }
+
+  /** Switch to the sample business. `boot` is set when the page is still starting up and loads everything itself. */
+  function enterDemo(opts) {
+    opts = opts || {};
+    demoMode.on = true;
+    demoMode.fromWalkthrough = !!opts.fromWalkthrough;
+    crmFullState = newCrmState(null, CRM_FULL_LIMIT);
+    crmTabState = newCrmState(null, CRM_TAB_LIMIT);
+    deliverabilityData = null;
+    showDemoBanner();
+    if (!opts.boot) load();
+  }
+
+  /** Back to the real account. A fresh page load guarantees no sample record lingers in memory. */
+  function leaveDemo() {
+    var params = new URLSearchParams(window.location.search);
+    params.delete('demo');
+    var rest = params.toString();
+    window.location.replace(window.location.pathname + (rest ? '?' + rest : '') + window.location.hash);
   }
 
   $('#walkStart').addEventListener('click', function () { closeAllMenus(); startWalkthrough(); });
@@ -11029,6 +11152,7 @@
 
   function downloadStatsExport() {
     var button = document.getElementById('statsExportDownload');
+    if (demoMode.on) { toast(DemoData.BLOCKED_MESSAGE, 'info'); return; }
     withBusy(button, fetch(statsExportUrl(), { credentials: 'same-origin' }).then(function (res) {
       if (!res.ok) {
         return res.json().catch(function () { return {}; }).then(function (data) {

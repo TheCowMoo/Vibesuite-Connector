@@ -33,6 +33,7 @@ import {
 import { SignupError } from '../../domain/signup';
 import { getWorkspace } from '../../domain/workspaceStore';
 import { logger } from '../../lib/logger';
+import { markWelcomeAnswered, welcomePending } from '../../domain/welcome';
 
 const PASSWORD_RESET_MAX_REQUESTS = 5;
 const PASSWORD_RESET_ATTEMPT_WINDOW_SECONDS = 15 * 60;
@@ -55,6 +56,8 @@ async function workspaceState(
   role: string;
   workspace: WorkspaceSummary | null;
   workspaces: WorkspaceSummary[];
+  platformStaff: boolean;
+  showWelcome: boolean;
 }> {
   await ensureUserWorkspace(user);
   const workspaces = await listUserWorkspaces(user.id);
@@ -64,6 +67,10 @@ async function workspaceState(
     role: workspace?.role ?? user.role,
     workspace,
     workspaces,
+    // Sign-in, invite and signup responses carry these too, so the panel knows them without a reload.
+    platformStaff: userIsPlatformStaff(user),
+    // First sign-in: the panel offers the narrated walkthrough until the person answers.
+    showWelcome: welcomePending(user),
   };
 }
 
@@ -88,9 +95,21 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       workspace: state?.workspace ?? null,
       workspaces: state?.workspaces ?? [],
       role: state?.workspace?.role ?? null,
-      platformStaff: user ? userIsPlatformStaff(user) : false,
+      platformStaff: state?.platformStaff ?? false,
+      showWelcome: state?.showWelcome ?? false,
       needsSetup: await needsSetup(),
     };
+  });
+
+  /** The person answered the first-sign-in welcome (watched, or chose not now). Never asked again. */
+  app.post('/api/auth/welcome', async (req, reply) => {
+    const user = getAuthUser(req);
+    if (!user) {
+      reply.code(401).send({ error: 'not authenticated' });
+      return;
+    }
+    await markWelcomeAnswered(user.id);
+    return { ok: true };
   });
 
   /** Public but token-gated: lets the invite page show the client's workspace branding. */

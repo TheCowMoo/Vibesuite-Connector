@@ -21,6 +21,8 @@ export interface UserRecord {
   workspaceInitialized?: boolean;
   /** Set whenever the password changes; invalidates reset links issued before it. */
   passwordChangedAt?: number;
+  /** When the person answered the first-sign-in welcome (watch the walkthrough, or not now). */
+  welcomeAnsweredAt?: number;
 }
 
 export interface InviteRecord {

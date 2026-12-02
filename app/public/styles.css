@@ -102,7 +102,9 @@ input[type="datetime-local"], input[type="date"] { font-variant-numeric: tabular
 .workspace-role { margin-left: auto; color: var(--ink-muted); font-size: 0.72rem; text-transform: capitalize; }
 .workspace-plan { margin-left: 0.4rem; font-size: 0.7rem; }
 @media (max-width: 560px) { .workspace-btn__name { display: none; } }
-body[data-role="viewer"] .btn--primary,
+/* Viewers can't change anything, so action buttons are hidden. `data-viewer-ok` marks the few that
+   change nothing (e.g. Watch the walkthrough). */
+body[data-role="viewer"] .btn--primary:not([data-viewer-ok]),
 body[data-role="viewer"] .btn--accent,
 body[data-role="viewer"] .btn--danger,
 body[data-role="viewer"] .menu-wrap .btn--menu { display: none !important; }
@@ -272,6 +274,35 @@ body[data-role="viewer"] .invite-actions { display: none !important; }
   font-size: 0.86rem;
 }
 .sample-banner strong { color: var(--warning); }
+/* First sign-in welcome (offers the narrated walkthrough). */
+.welcome { padding: 0.25rem 0 0.5rem; }
+.welcome p { margin: 0 0 0.75rem; }
+.welcome__points { margin: 0; padding-left: 1.1rem; color: var(--ink-muted); font-size: 0.9rem; }
+.welcome__points li { margin: 0.3rem 0; }
+/* Whole-panel sample data (demoData.js): a small pill, top centre, kept above the walkthrough (65)
+   and toasts (70) so it stays visible the whole time, below the sign-in gate (80). */
+.demo-banner {
+  position: fixed;
+  top: 0.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 75;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: calc(100vw - 1rem);
+  background: var(--warning-tint);
+  border: 1px solid #EFD6AC;
+  color: var(--warning);
+  border-radius: 999px;
+  padding: 0.25rem 0.35rem 0.25rem 0.9rem;
+  font-size: 0.8rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+.demo-banner .btn { padding: 0.2rem 0.6rem; }
+@media (max-width: 640px) {
+  .demo-banner { top: auto; bottom: 0.5rem; }
+}
 .chart {
   display: flex;
   align-items: flex-end;

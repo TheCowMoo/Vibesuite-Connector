@@ -244,7 +244,7 @@ _Generated from `cues.json` by `build-script.mjs`. Edit the JSON, not this file.
 > The three-dot menu has the occasional options: change the Zoom host, add a stop time, send in rounds, End sending, or Delete.
 
 ### `05-19-end-delete` — starts 7:27 · ~11s
-*Screen:* **campaigns** tab · spotlight → `[data-action="campDelete"]`
+*Screen:* **campaigns** tab · open-menu → `#campaignsList .conn [data-menu-btn]`
 
 > End sending stops a campaign for good. Invitations already sent stay in people's calendars. Delete removes the campaign completely, and again, you have ten seconds to undo.
 
@@ -293,7 +293,7 @@ _Generated from `cues.json` by `build-script.mjs`. Edit the JSON, not this file.
 > Across the top are the headline numbers: invitations sent, the Yes rate, how many people attended, and how many invitations are still waiting to go out. The colours show at a glance what's going well and what needs attention.
 
 ### `07-04-charts` — starts 8:53 · ~9s
-*Screen:* **stats** tab · spotlight → `.cards-2col`
+*Screen:* **stats** tab · spotlight → `#view-stats .cards-2col`
 
 > Invitations per day shows your sending over time, and Replies breaks every answer down into Yes, Maybe, No, and no reply yet.
 

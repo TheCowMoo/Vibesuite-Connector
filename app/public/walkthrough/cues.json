@@ -341,8 +341,8 @@
         {
           "id": "05-19-end-delete",
           "view": "campaigns",
-          "target": "[data-action=\"campDelete\"]",
-          "action": "spotlight",
+          "target": "#campaignsList .conn [data-menu-btn]",
+          "action": "open-menu",
           "text": "End sending stops a campaign for good. Invitations already sent stay in people's calendars. Delete removes the campaign completely, and again, you have ten seconds to undo."
         },
         {
@@ -416,7 +416,7 @@
         {
           "id": "07-04-charts",
           "view": "stats",
-          "target": ".cards-2col",
+          "target": "#view-stats .cards-2col",
           "action": "spotlight",
           "text": "Invitations per day shows your sending over time, and Replies breaks every answer down into Yes, Maybe, No, and no reply yet."
         },

@@ -58,6 +58,7 @@ vi.mock('../../src/domain/workspaceStore', () => ({
 vi.mock('../../src/api/middleware/requireAuth', () => ({
   getAuthUser: vi.fn(),
   getRequestWorkspace: vi.fn(),
+  userIsPlatformStaff: () => false,
   WORKSPACE_COOKIE_NAME: 'vibesuite_workspace',
 }));
 
@@ -215,6 +216,9 @@ describe('POST /api/auth/accept-signup', () => {
       user: { id: 'u-new', email: 'jane@example.com' },
       role: 'viewer',
       workspace: { id: 'ws-1' },
+      // A brand-new client: the panel offers the walkthrough and shows the client view straight away.
+      showWelcome: true,
+      platformStaff: false,
     });
     expect(mocks.acceptSignup).toHaveBeenCalledWith({
       token: 'raw-token',

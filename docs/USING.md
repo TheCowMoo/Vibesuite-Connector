@@ -45,6 +45,30 @@ Google accounts (who sends) + Contact list (who receives) + Event details
 - **Members** run campaigns, lists, calls and invitations. **Viewers** can read every tab and report
   but every write is refused by the API as well as hidden in the UI.
 
+## First sign-in
+
+The first time someone signs in, a **Welcome to Vibesuite Connect** box offers the narrated
+walkthrough. It shows how long their version takes (view-only people get a shorter one) and, if the
+account is still empty, says it will use sample data. They can choose **Watch the walkthrough**,
+**Quick tour (no sound)** or **Not now**. Whatever they pick is remembered on their account, so it is
+asked once, not on every device. They can always watch it later from the **?** at the top.
+
+People who already had an account before this was added see it once, the next time they sign in.
+
+## Demos and sample data
+
+To show the panel to someone before an account has any data, open it with **`/?demo=1`** at the end
+of the address, for example `https://connect.example.com/?demo=1`. It fills every tab with a made-up
+business, Brightpath: Google accounts, contact lists, three campaigns, a call with attendance, people
+with their full history, statistics, a team and Assistant suggestions.
+
+- A **Sample data** pill stays at the top of the screen the whole time.
+- **Nothing can be sent, saved or deleted.** Every button still works for showing what it does, but
+  anything that would change something says "This is sample data, so nothing was saved or sent".
+- Press **Leave sample data** in the pill to go back to the real account.
+- The narrated walkthrough (**?** → *Watch the walkthrough*) does this on its own for an account with
+  no campaigns yet, and goes back to the real account when it ends.
+
 ## Signing in and passwords
 
 If the panel asks you to sign in, use the email and password your owner/admin set up for you.
