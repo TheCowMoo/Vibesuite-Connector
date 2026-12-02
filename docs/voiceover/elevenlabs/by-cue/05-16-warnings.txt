@@ -1,0 +1,1 @@
+If something looks off, like an event date that's already passed, it's flagged in orange. When you're happy, press Send. The button shows exactly how many invitations will go out.

@@ -1,0 +1,1 @@
+Set the hours and days the account may send, in its own time zone. Pause between batches adds a short gap, so sending looks natural.

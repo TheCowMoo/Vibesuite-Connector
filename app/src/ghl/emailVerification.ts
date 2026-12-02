@@ -92,21 +92,21 @@ export function describeGhlVerificationError(err: unknown): string {
   const status = errorStatus(err);
   const detail = errorDetail(err);
   if (status === 401) {
-    return 'GHL authorization failed — reconnect GHL or check the private integration token.';
+    return 'Vibesuite authorization failed — reconnect Vibesuite or check the private integration token.';
   }
   if (status === 403) {
-    return 'GHL email-verification scope is missing — add lc-email.readonly, then reconnect or regenerate the GHL token.';
+    return 'Vibesuite email-verification scope is missing — add lc-email.readonly, then reconnect or regenerate the Vibesuite token.';
   }
   if (status === 402) {
-    return 'GHL wallet has no email-verification credits — top up the location or company wallet.';
+    return 'Vibesuite wallet has no email-verification credits — top up the location or company wallet.';
   }
   if (status === 429) {
-    return 'GHL is rate-limiting email verification — try again shortly.';
+    return 'Vibesuite is rate-limiting email verification — try again shortly.';
   }
   if (status === 400 || status === 404) {
-    return `GHL email verification is unavailable for this location (LC Email or Mailgun is required)${detail ? `: ${detail}` : ''}.`;
+    return `Vibesuite email verification is unavailable for this location (LC Email or Mailgun is required)${detail ? `: ${detail}` : ''}.`;
   }
-  return detail || 'GHL email verification failed.';
+  return detail || 'Vibesuite email verification failed.';
 }
 
 /**
@@ -129,7 +129,7 @@ export async function verifyEmailWithGhl(
   const address = String(email || '').trim().toLowerCase();
   if (!address) throw new Error('an email address is required');
   const locationId = String(conn.ghlLocationId || '').trim();
-  if (!locationId) throw new Error('GHL location id is missing on this connection');
+  if (!locationId) throw new Error('Vibesuite location id is missing on this connection');
 
   const res = await ghlRequest<GhlVerifyResponse>(
     conn,
@@ -143,7 +143,7 @@ export async function verifyEmailWithGhl(
   );
 
   if (!res || typeof res !== 'object') {
-    throw new Error('GHL email verification returned an empty response');
+    throw new Error('Vibesuite email verification returned an empty response');
   }
 
   const result = normalizeResult(res.result);

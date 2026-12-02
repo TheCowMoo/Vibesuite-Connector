@@ -1,0 +1,1 @@
+If anything's missing, the box that needs fixing turns red and tells you what to do. It clears as soon as you start typing.

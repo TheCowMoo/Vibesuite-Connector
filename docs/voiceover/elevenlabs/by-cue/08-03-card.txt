@@ -1,0 +1,1 @@
+Each call shows its status. Sync fetches the latest attendance from Zoom, and View results opens the full report.

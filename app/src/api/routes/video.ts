@@ -5,10 +5,11 @@ import { listSessions } from '../../domain/sessionStore';
 import { zoomOAuthConfigured } from '../../oauth/zoomOAuth';
 import { defaultZoomAuthMode } from '../../video/zoomAuth';
 import { forgetZoomToken, probeZoomCapabilities, zoomProvider } from '../../video';
-import { requireRole } from '../middleware/requireAuth';
+import { requirePlatformStaff, requireRole } from '../middleware/requireAuth';
 
 export async function videoRoutes(app: FastifyInstance): Promise<void> {
-  const adminGuard = { preHandler: requireRole('owner', 'admin') };
+  // Zoom credentials and hosts are platform settings: your team only.
+  const adminGuard = { preHandler: [requireRole('owner', 'admin'), requirePlatformStaff] };
 
   app.get('/api/video/settings', adminGuard, async () => {
     const s = await getVideoSettings();

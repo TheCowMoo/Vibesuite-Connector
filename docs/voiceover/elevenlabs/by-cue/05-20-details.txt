@@ -1,0 +1,1 @@
+Details shows the full picture for a campaign: replies so far, progress for each account, when the next round is due, and how each version is doing. From there, People lists everyone on the campaign, and Export stats downloads the numbers.

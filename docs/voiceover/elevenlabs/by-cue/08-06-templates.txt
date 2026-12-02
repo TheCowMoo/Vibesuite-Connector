@@ -1,0 +1,1 @@
+Action templates is where you set that up once: the tag for each result, which workflows people go into, and, if you use one, a webhook for the call report.

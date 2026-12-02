@@ -67,7 +67,7 @@ export async function runScheduledInviteRound(id: string, now = Date.now()): Pro
     monthlyRemaining = Math.max(0, workspace.plan.limits.monthlyInvitations - usage.invitationsSent);
     if (monthlyRemaining === 0) {
       schedule.status = 'paused';
-      schedule.error = `monthly invitation allowance reached (${workspace.plan.limits.monthlyInvitations.toLocaleString()}) — resume next month or ask your agency to raise the plan`;
+      schedule.error = `monthly invitation allowance reached (${workspace.plan.limits.monthlyInvitations.toLocaleString()}) — resume next month, or contact our team to raise your limit`;
       schedule.updatedAt = Date.now();
       await saveScheduledInvite(schedule);
       return;

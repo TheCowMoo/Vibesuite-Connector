@@ -1,0 +1,1 @@
+Verify emails is optional. It checks every address before you send, so dead mailboxes are skipped. There's a small charge per check from your Vibesuite wallet, and you'll see the estimated cost before it starts.

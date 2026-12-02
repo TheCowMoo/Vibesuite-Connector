@@ -1,0 +1,1 @@
+End sending stops a campaign for good. Invitations already sent stay in people's calendars. Delete removes the campaign completely, and again, you have ten seconds to undo.

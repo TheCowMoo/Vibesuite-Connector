@@ -1,0 +1,1 @@
+Add a note, and set where you are: To contact, Contacted, or Done. Everyone on your team sees the same notes.

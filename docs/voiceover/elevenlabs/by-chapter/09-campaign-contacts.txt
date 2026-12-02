@@ -1,0 +1,17 @@
+Campaign contacts is your follow-up list. Pick a campaign, and you'll see everyone you invited, with their reply, whether they joined the call, and where you are with following up.
+
+<break time="1.2s" />
+
+Use the filters to find exactly who you need. For example, Reply is Yes, and Zoom is Didn't join, shows everyone who said yes but didn't turn up. That's a great list to follow up with.
+
+<break time="1.2s" />
+
+Open anyone to see What happened, in order: their email was checked, the invitation was sent, they replied, Vibesuite was updated, and whether they joined. If something went wrong, it tells you why, in plain words.
+
+<break time="1.2s" />
+
+Add a note, and set where you are: To contact, Contacted, or Done. Everyone on your team sees the same notes.
+
+<break time="1.2s" />
+
+Export C-S-V downloads the people you've filtered, ready for a spreadsheet.

@@ -1,0 +1,1 @@
+Invitations per day shows your sending over time, and Replies breaks every answer down into Yes, Maybe, No, and no reply yet.

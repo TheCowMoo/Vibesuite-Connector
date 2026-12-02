@@ -30,6 +30,7 @@ import {
   type WorkspaceRecord,
 } from '../../domain/workspace';
 import { currentWorkspaceRole, runInWorkspace } from '../../domain/workspaceContext';
+import { requirePlatformStaff } from '../middleware/requireAuth';
 import { listConnections } from '../../domain/connectionStore';
 import { listCampaigns } from '../../domain/campaignStore';
 import { exportWorkspaceData, purgeWorkspaceData } from '../../domain/workspaceData';
@@ -104,7 +105,7 @@ export async function workspaceRoutes(app: FastifyInstance): Promise<void> {
     return { workspaces: await listUserWorkspaces(user.id, includeArchived) };
   });
 
-  app.post('/api/workspaces', async (req, reply) => {
+  app.post('/api/workspaces', { preHandler: requirePlatformStaff }, async (req, reply) => {
     const user = getAuthUser(req);
     if (!user) {
       reply.code(401).send({ error: 'not authenticated' });
@@ -176,7 +177,7 @@ export async function workspaceRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.patch('/api/workspaces/:id', async (req, reply) => {
+  app.patch('/api/workspaces/:id', { preHandler: requirePlatformStaff }, async (req, reply) => {
     const user = getAuthUser(req);
     if (!user) {
       reply.code(401).send({ error: 'not authenticated' });
@@ -241,7 +242,7 @@ export async function workspaceRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Manual commercial plans: only the agency user who owns billing may change them. */
-  app.patch('/api/workspaces/:id/plan', async (req, reply) => {
+  app.patch('/api/workspaces/:id/plan', { preHandler: requirePlatformStaff }, async (req, reply) => {
     const user = getAuthUser(req);
     if (!user) {
       reply.code(401).send({ error: 'not authenticated' });
@@ -342,7 +343,7 @@ export async function workspaceRoutes(app: FastifyInstance): Promise<void> {
     return { audit: await listWorkspaceAudit(id), workspace: summaryFor(found.workspace, found.member.role) };
   });
 
-  app.post('/api/workspaces/:id/archive', async (req, reply) => {
+  app.post('/api/workspaces/:id/archive', { preHandler: requirePlatformStaff }, async (req, reply) => {
     const user = getAuthUser(req);
     if (!user) {
       reply.code(401).send({ error: 'not authenticated' });
@@ -367,7 +368,7 @@ export async function workspaceRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, workspace: archived ? summaryFor(archived, found.member.role) : null };
   });
 
-  app.post('/api/workspaces/:id/restore', async (req, reply) => {
+  app.post('/api/workspaces/:id/restore', { preHandler: requirePlatformStaff }, async (req, reply) => {
     const user = getAuthUser(req);
     if (!user) {
       reply.code(401).send({ error: 'not authenticated' });
@@ -397,7 +398,7 @@ export async function workspaceRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Owner/admin JSON export. Credentials and invite links are removed by the collector. */
-  app.get('/api/workspaces/:id/export', async (req, reply) => {
+  app.get('/api/workspaces/:id/export', { preHandler: requirePlatformStaff }, async (req, reply) => {
     const user = getAuthUser(req);
     if (!user) {
       reply.code(401).send({ error: 'not authenticated' });
@@ -430,7 +431,7 @@ export async function workspaceRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Hard purge. The workspace must be archived and its name re-typed by the owner. */
-  app.delete('/api/workspaces/:id', async (req, reply) => {
+  app.delete('/api/workspaces/:id', { preHandler: requirePlatformStaff }, async (req, reply) => {
     const user = getAuthUser(req);
     if (!user) {
       reply.code(401).send({ error: 'not authenticated' });

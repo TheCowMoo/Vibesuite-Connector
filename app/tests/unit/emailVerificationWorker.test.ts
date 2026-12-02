@@ -31,8 +31,8 @@ vi.mock('../../src/ghl/emailVerification', () => ({
     [400, 401, 402, 403, 404, 429].includes(err?.response?.status ?? 0),
   describeGhlVerificationError: (err: { response?: { status?: number } }) =>
     err?.response?.status === 403
-      ? 'GHL email-verification scope is missing — add lc-email.readonly.'
-      : 'GHL email verification failed.',
+      ? 'Vibesuite email-verification scope is missing — add lc-email.readonly.'
+      : 'Vibesuite email verification failed.',
 }));
 
 import { processListVerification } from '../../src/workers/emailVerification';

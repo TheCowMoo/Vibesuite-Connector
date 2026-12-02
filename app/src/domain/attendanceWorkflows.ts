@@ -150,7 +150,7 @@ async function applyOne(input: ApplyOneInput): Promise<WorkflowAssignmentRecord>
 
   try {
     const contact = await lookupContactByEmail(input.conn, input.email);
-    if (!contact) return { ...base, status: 'failed', error: 'no GHL contact found for this email' };
+    if (!contact) return { ...base, status: 'failed', error: 'no Vibesuite contact found for this email' };
 
     const ok = await addContactToWorkflow(
       input.conn,
@@ -159,7 +159,7 @@ async function applyOne(input: ApplyOneInput): Promise<WorkflowAssignmentRecord>
       input.eventStartTime,
       `attendance-workflow:${input.session.id}:${input.identity}:${input.target.workflowId}`,
     );
-    if (!ok) return { ...base, status: 'failed', error: 'GHL rejected the workflow request' };
+    if (!ok) return { ...base, status: 'failed', error: 'Vibesuite rejected the workflow request' };
 
     if (input.force && chosen && chosen !== input.target.workflowId) {
       await clearChosenWorkflow(input.session.id, input.identity).catch(() => undefined);
@@ -285,7 +285,7 @@ export async function applyWorkflowPreview(
   selected: WorkflowSelection[],
 ): Promise<WorkflowApplyResult> {
   const { session, segments, conn, actions } = await loadWorkflowContext(sessionId);
-  if (!targetsOf(actions).length) throw new WorkflowRoutingError('no GHL workflows configured for this call');
+  if (!targetsOf(actions).length) throw new WorkflowRoutingError('no Vibesuite workflows configured for this call');
 
   const people = new Map<string, SegmentPerson>();
   for (const { person } of segmentEntries(segments)) {
@@ -515,7 +515,7 @@ export async function previewWorkflowAssignments(sessionId: string): Promise<Wor
   let error: string | undefined;
 
   if (!targets.length) {
-    error = 'No GHL workflows have been added for this call.';
+    error = 'No Vibesuite workflows have been added for this call.';
   } else {
     for (const { segment, person } of entries) {
       const email = normalizeEmail(person.email);

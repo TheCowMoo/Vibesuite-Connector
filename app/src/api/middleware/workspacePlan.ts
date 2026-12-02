@@ -47,7 +47,7 @@ export async function requireWorkspaceFeature(
         : workspace.plan.limits.customBranding;
   if (!enabled) {
     reply.code(403).send({
-      error: `${LABELS[feature]} is not included in the ${workspace.plan.tier} plan. Ask your agency to upgrade this workspace.`,
+      error: `${LABELS[feature]} is not included in your plan. Contact our team to upgrade.`,
     });
     return null;
   }

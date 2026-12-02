@@ -1,0 +1,1 @@
+Choose a fixed maximum per day, or a warm-up. A warm-up starts small, adds a few more each day, and stops at the limit you set. It's the safe choice for a brand-new account.

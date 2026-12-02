@@ -1,0 +1,1 @@
+Press Sort into groups, and the AI sorts the whole list for you, even a very large one. A progress bar shows how far along it is, and you can keep working in the meantime.

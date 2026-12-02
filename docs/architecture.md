@@ -729,6 +729,27 @@ Reading `join_url` needs `webinar:read` / `meeting:read` on the Zoom app. Withou
 benign. Note step 3 always builds the `/j/` **meeting** form; whether Zoom accepts that for a webinar
 is unverified, which is why step 2 matters.
 
+## Platform staff and the client view
+
+Vibesuite Connect is hosted; clients sign in and use it. A client can own their workspace, so a
+workspace role cannot tell your team from a client. `PLATFORM_STAFF_EMAILS` (comma-separated) can:
+
+- **Staff** see the workspace switcher, Settings (AI provider, Zoom, branding, plan, data/archive)
+  and, on Team, the system email and backup webhook setup.
+- **Clients** see none of those. The rail heading over Team reads "Your team" (hidden for members,
+  who have no Team link), `showView('settings')` falls back to the home page, and messages written
+  for operators are reworded (`clientWording()`: "this workspace" → "your account", "Set it in
+  Settings → …" → "Contact our team to set this up", plan tier names → "your plan").
+- **The server enforces it**, not just the panel: `requirePlatformStaff` guards `/api/ai/settings`,
+  `/api/ai/test`, `/api/video/*` settings and Zoom host management, `/api/team/system-email*`,
+  `/api/team/settings*`, and creating, editing, archiving, restoring, exporting and deleting
+  workspaces. `GET /api/team` omits the backup webhook URL for clients.
+- `/api/auth/me` returns `platformStaff`. An empty list means everyone is staff, so an existing
+  install behaves exactly as before until the list is set.
+
+Everything a client reads calls the CRM **Vibesuite**, never GoHighLevel or GHL: the panel copy, and,
+through `FriendlyError.brand()`, toasts and server error text. Logs, metrics and env names keep GHL.
+
 ## Panel code layout
 
 `public/app.js` is one large IIFE. New logic that does not touch the DOM goes into a small UMD module

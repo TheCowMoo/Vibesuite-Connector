@@ -1,0 +1,1 @@
+Each linked account shows whether it's working. Details shows everything about it, and Edit lets you change its name, calendar, or Vibesuite connection.

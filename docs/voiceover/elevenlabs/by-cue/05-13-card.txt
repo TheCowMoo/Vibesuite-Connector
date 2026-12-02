@@ -1,0 +1,1 @@
+Your campaign now appears as a card, showing its status, the list, the event time in your time zone, and a progress bar once it's sending.

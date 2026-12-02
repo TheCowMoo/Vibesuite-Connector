@@ -1,0 +1,91 @@
+// Builds the narrator's script and the ElevenLabs paste files from cues.json (the source of truth).
+// Usage: node docs/voiceover/build-script.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const data = JSON.parse(fs.readFileSync(path.join(here, 'cues.json'), 'utf8'));
+const wpm = data.wordsPerMinute || 150;
+
+const words = (t) => t.trim().split(/\s+/).length;
+const seconds = (t) => Math.max(3, Math.round((words(t) / wpm) * 60));
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+// Words that must never reach a client recording: the CRM is "Vibesuite", and there are no workspaces.
+const BANNED = [/GoHighLevel/i, /\bGHL\b/, /workspace/i, /agency/i];
+for (const ch of data.chapters) {
+  for (const c of ch.cues) {
+    const hit = BANNED.find((re) => re.test(c.text));
+    if (hit) throw new Error(`${c.id} contains ${hit}: client narration must not mention it`);
+  }
+}
+
+let total = 0;
+let count = 0;
+const body = [];
+
+for (const ch of data.chapters) {
+  const chSecs = ch.cues.reduce((a, c) => a + seconds(c.text), 0);
+  body.push(`## ${ch.id} · ${ch.title}  _(~${clock(chSecs)})_`, '');
+  for (const c of ch.cues) {
+    const s = seconds(c.text);
+    body.push(`### \`${c.id}\` — starts ${clock(total)} · ~${s}s`);
+    body.push(`*Screen:* **${c.view}** tab · ${c.action} → \`${c.target}\``, '');
+    body.push(`> ${c.text}`, '');
+    total += s;
+    count += 1;
+  }
+}
+
+const head = [
+  `# ${data.title}`,
+  '',
+  '_Generated from `cues.json` by `build-script.mjs`. Edit the JSON, not this file._',
+  '',
+  `**${count} cues · about ${clock(total)} in total.** For clients using the hosted Vibesuite Connect platform.`,
+  '',
+  '## Recording notes',
+  '',
+  '- **To paste into ElevenLabs, use the files in `elevenlabs/`**, not this page: they contain only the words to speak.',
+  `- **One audio file per cue**, named exactly as the cue ID: \`00-01-welcome.mp3\`. The ID is how the walkthrough plays each line at the right moment.`,
+  `- **Pace:** warm and relaxed, about ${wpm} words a minute. Timings are estimates; the walkthrough waits for each file to finish.`,
+  '- **Silence:** about 0.3 s at the start and end of each file, no long pauses inside a cue.',
+  '- **Say button and menu names exactly as written.** They match the labels the viewer sees highlighted ("Begin sending", "Send in rounds").',
+  '- **Names:** "Vibesuite Connect" is this tool; "Vibesuite" on its own is the client\'s CRM. Vibesuite = "VIBE-sweet".',
+  '- **Pronunciation:** DKIM = "D-kim", DMARC = "D-mark", SPF = "S-P-F", CSV = "C-S-V". The ElevenLabs files already spell these out.',
+  '- **Format:** 48 kHz, mono, MP3 at 128 kbps or higher (or WAV), every file normalised to about −16 LUFS.',
+  '- **Screen** says what the viewer sees while the line plays: the tab, what happens, and the element highlighted (a CSS selector for whoever builds the sync).',
+  '',
+];
+
+fs.writeFileSync(path.join(here, 'walkthrough-script.md'), head.concat(body).join('\n'));
+console.log(`walkthrough-script.md: ${count} cues, ~${clock(total)}`);
+
+/* ---- ElevenLabs: narration only, ready to paste ----
+ * Everything pasted is spoken, so these files hold no IDs, timings or notes. Acronyms are spelled
+ * the way they should sound; chapter files separate cues with an ElevenLabs <break> tag. */
+const SAY = [
+  [/\bDKIM\b/g, 'D-KIM'],
+  [/\bDMARC\b/g, 'D-MARC'],
+  [/\bSPF\b/g, 'S-P-F'],
+  [/\bCSV\b/g, 'C-S-V'],
+  [/\bA\/B\b/g, 'A-B'],
+];
+const speak = (t) => SAY.reduce((s, [re, out]) => s.replace(re, out), t);
+const BREAK = '\n\n<break time="1.2s" />\n\n';
+
+const out = path.join(here, 'elevenlabs');
+fs.rmSync(out, { recursive: true, force: true });
+fs.mkdirSync(path.join(out, 'by-chapter'), { recursive: true });
+fs.mkdirSync(path.join(out, 'by-cue'), { recursive: true });
+
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+let longest = 0;
+for (const ch of data.chapters) {
+  const text = ch.cues.map((c) => speak(c.text)).join(BREAK) + '\n';
+  longest = Math.max(longest, text.length);
+  fs.writeFileSync(path.join(out, 'by-chapter', `${ch.id}-${slug(ch.title)}.txt`), text);
+  for (const c of ch.cues) fs.writeFileSync(path.join(out, 'by-cue', `${c.id}.txt`), speak(c.text) + '\n');
+}
+console.log(`elevenlabs/: ${data.chapters.length} chapter files (longest ${longest} chars), ${count} cue files`);

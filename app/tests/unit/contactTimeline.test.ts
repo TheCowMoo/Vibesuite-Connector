@@ -26,7 +26,7 @@ describe('buildContactTimeline', () => {
       'Email address checked',
       'Invitation sent',
       'Replied Yes',
-      'GoHighLevel updated (Yes)',
+      'Vibesuite updated (Yes)',
       'Joined the call',
     ]);
     expect(steps[1].detail).toBe('From ann@x.com, version B');
@@ -34,20 +34,20 @@ describe('buildContactTimeline', () => {
     expect(steps[4].detail).toBe('Stayed 45 min.');
   });
 
-  it('explains send and GoHighLevel failures in plain words', () => {
+  it('explains send and Vibesuite failures in plain words', () => {
     const steps = buildContactTimeline({
       sendStatus: 'failed',
       sendError: 'invalid_grant',
       ghlSync: [{ at: 5, rsvp: 'declined', ok: false, error: 'Request failed with status code 401' }],
     });
     expect(steps.find((s: { title: string }) => s.title === "Invitation didn't go through").detail).toMatch(/Reconnect this Google account/);
-    expect(steps.find((s: { tone: string }) => s.tone === 'bad' && /GoHighLevel/.test(s.title as string)).detail).toMatch(/rejected the sign-in/);
+    expect(steps.find((s: { tone: string }) => s.tone === 'bad' && /Vibesuite/.test(s.title as string)).detail).toMatch(/rejected the sign-in/);
   });
 
-  it('flags a missing GoHighLevel contact, softer when the webhook still went', () => {
+  it('flags a missing Vibesuite contact, softer when the webhook still went', () => {
     const withHook = buildContactTimeline({ sendStatus: 'sent', ghlSync: [{ at: 1, rsvp: 'accepted', ok: true, contactFound: false, webhook: true }] });
     const noHook = buildContactTimeline({ sendStatus: 'sent', ghlSync: [{ at: 1, rsvp: 'accepted', ok: true, contactFound: false, webhook: false }] });
-    const pick = (s: Array<{ title: string; tone: string }>) => s.find((x) => x.title.startsWith('No GoHighLevel contact'));
+    const pick = (s: Array<{ title: string; tone: string }>) => s.find((x) => x.title.startsWith('No Vibesuite contact'));
     expect(pick(withHook)?.tone).toBe('warn');
     expect(pick(noHook)?.tone).toBe('bad');
   });

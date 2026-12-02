@@ -1,0 +1,9 @@
+Want to bring in a colleague? On Team, press Invite someone, enter their email, and choose what they can do. Admins can change everything, members can run campaigns, and viewers can only see the results.
+
+<break time="1.2s" />
+
+From here you can change someone's role, reset their password, or remove them. Invitations that haven't been accepted yet are listed below.
+
+<break time="1.2s" />
+
+Turn on the weekly results email, and your viewers get a short summary every week: invitations sent, replies, attendance, and your top campaigns, without needing to sign in. Choose the day and time, and press Send this week's email to me to see it first.

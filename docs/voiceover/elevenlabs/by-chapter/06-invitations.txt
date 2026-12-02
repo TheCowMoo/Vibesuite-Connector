@@ -1,0 +1,13 @@
+Invitations is the quick option: one event, one list, sent straight away, without setting up a full campaign.
+
+<break time="1.2s" />
+
+Fill in the event: which Google accounts send it, the title, the description, the time, and the meeting link. Draft with AI can write the title and description for you.
+
+<break time="1.2s" />
+
+Then choose your contact list and which groups to invite. You can send in rounds here too.
+
+<break time="1.2s" />
+
+Press Preview to check who'll receive it, then Send invitations. Your past sends are listed underneath.

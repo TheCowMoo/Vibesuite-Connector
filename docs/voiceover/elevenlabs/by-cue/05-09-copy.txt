@@ -1,0 +1,1 @@
+Now the invitation itself: the subject, the event's start and end time, and the description people will see in their calendar.

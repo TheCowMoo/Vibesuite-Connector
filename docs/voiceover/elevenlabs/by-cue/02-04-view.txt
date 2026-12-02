@@ -1,0 +1,1 @@
+View shows each group and who's in it. Send invite takes you straight to Invitations, with this list already picked.

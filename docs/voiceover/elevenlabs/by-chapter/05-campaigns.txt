@@ -1,0 +1,77 @@
+With that set up, let's create a campaign. A campaign brings together one event, the people you want to invite, and the Google accounts that send the invitations.
+
+<break time="1.2s" />
+
+Press New campaign.
+
+<break time="1.2s" />
+
+Give it a name, and choose your contact list. If the list is sorted into groups, tick just the groups you want, or leave them all unticked to invite everyone.
+
+<break time="1.2s" />
+
+Choose the video call people will join. The join link is added to every invitation for you.
+
+<break time="1.2s" />
+
+Leave Also invite people who were already invited switched off, unless you really do want to send someone a second invitation.
+
+<break time="1.2s" />
+
+Decide when to start: as soon as you press Begin sending, or at a time you choose. You can also set a time to stop. After that, nobody new is invited.
+
+<break time="1.2s" />
+
+For a big list, Send in rounds spreads the sending out. Choose how many people each account invites per round, and how many hours to wait in between.
+
+<break time="1.2s" />
+
+As you go, Who this will reach and When it will finish update on their own, so you know the audience size and the finish date before you commit.
+
+<break time="1.2s" />
+
+Now the invitation itself: the subject, the event's start and end time, and the description people will see in their calendar.
+
+<break time="1.2s" />
+
+Not sure which subject line works best? Turn on the A B test and add a second version. People are split evenly, and Statistics shows which one gets more Yes replies.
+
+<break time="1.2s" />
+
+Last, choose which Google accounts send, and what share of the list each one takes. Split evenly shares it out equally. Then press Create campaign.
+
+<break time="1.2s" />
+
+If anything's missing, the box that needs fixing turns red and tells you what to do. It clears as soon as you start typing.
+
+<break time="1.2s" />
+
+Your campaign now appears as a card, showing its status, the list, the event time in your time zone, and a progress bar once it's sending.
+
+<break time="1.2s" />
+
+Nothing is sent until you press Begin sending, or Schedule, to start at a set time.
+
+<break time="1.2s" />
+
+Before anything goes out, you'll see a summary: who's being invited, how many people, which accounts are sending, the event time, and when sending should finish.
+
+<break time="1.2s" />
+
+If something looks off, like an event date that's already passed, it's flagged in orange. When you're happy, press Send. The button shows exactly how many invitations will go out.
+
+<break time="1.2s" />
+
+While it's sending, you can Pause and Resume at any time, or press Send a batch to send the next batch right away. You don't need to keep this page open. Sending carries on without you.
+
+<break time="1.2s" />
+
+The three-dot menu has the occasional options: change the Zoom host, add a stop time, send in rounds, End sending, or Delete.
+
+<break time="1.2s" />
+
+End sending stops a campaign for good. Invitations already sent stay in people's calendars. Delete removes the campaign completely, and again, you have ten seconds to undo.
+
+<break time="1.2s" />
+
+Details shows the full picture for a campaign: replies so far, progress for each account, when the next round is due, and how each version is doing. From there, People lists everyone on the campaign, and Export stats downloads the numbers.

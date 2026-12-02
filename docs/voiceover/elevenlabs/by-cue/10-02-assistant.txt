@@ -1,0 +1,1 @@
+The Assistant reviews your own numbers and setup. Press Check my setup, and it suggests small, specific improvements. Each one has Do it and Ignore, and nothing changes until you press Do it. You can also ask it a question in your own words.

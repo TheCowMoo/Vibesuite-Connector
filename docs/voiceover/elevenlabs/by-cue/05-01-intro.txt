@@ -1,0 +1,1 @@
+With that set up, let's create a campaign. A campaign brings together one event, the people you want to invite, and the Google accounts that send the invitations.

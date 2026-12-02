@@ -1,0 +1,1 @@
+Nothing is sent until you press Begin sending, or Schedule, to start at a set time.

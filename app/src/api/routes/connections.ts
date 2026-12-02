@@ -235,7 +235,7 @@ export async function connectionRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
     if (!conn.ghlLocationId) {
-      reply.code(400).send({ error: 'GHL location id is missing on this connection' });
+      reply.code(400).send({ error: 'Vibesuite location id is missing on this connection' });
       return;
     }
 

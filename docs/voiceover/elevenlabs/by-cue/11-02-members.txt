@@ -1,0 +1,1 @@
+From here you can change someone's role, reset their password, or remove them. Invitations that haven't been accepted yet are listed below.

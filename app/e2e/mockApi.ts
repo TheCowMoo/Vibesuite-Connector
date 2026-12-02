@@ -17,11 +17,12 @@ type Handler = (call: MockCall) => { status?: number; json: unknown } | unknown;
 
 export const NOW = Date.UTC(2026, 11, 1, 2, 0);
 
-export function me(role: Role) {
+export function me(role: Role, platformStaff = true) {
   return {
     enabled: true,
     authenticated: true,
     needsSetup: false,
+    platformStaff,
     role,
     user: { id: 'u1', email: `${role}@example.com`, name: `Pat ${role}`, role },
     workspace: {

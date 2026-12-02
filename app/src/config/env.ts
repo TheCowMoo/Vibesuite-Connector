@@ -118,6 +118,11 @@ const EnvSchema = z.object({
   INVITE_TTL_DAYS: z.coerce.number().int().positive().default(7),
   PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
   AUTH_ALLOW_FIRST_RUN_SETUP: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  /**
+   * Comma-separated emails of the people who run the platform (your team). They see workspaces and
+   * Settings; everyone else gets the client view. Empty keeps the old behaviour: everyone is staff.
+   */
+  PLATFORM_STAFF_EMAILS: z.string().default(''),
   TEAM_INVITE_WEBHOOK_URL: z.string().url().optional(),
   // Webhook-issued, one-time account signup links. The secret is required to
   // enable POST /webhooks/signup; leaving it blank keeps the endpoint closed.

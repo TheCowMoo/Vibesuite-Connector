@@ -1,0 +1,1 @@
+Before anything goes out, you'll see a summary: who's being invited, how many people, which accounts are sending, the event time, and when sending should finish.

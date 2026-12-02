@@ -8,7 +8,7 @@ import {
   type AiSettings,
 } from '../../domain/aiSettings';
 import { generateText } from '../../lib/ai';
-import { getRequestWorkspace, requireRole } from '../middleware/requireAuth';
+import { getRequestWorkspace, requirePlatformStaff, requireRole } from '../middleware/requireAuth';
 import { requireWorkspaceFeature } from '../middleware/workspacePlan';
 import { getWorkspace } from '../../domain/workspaceStore';
 
@@ -20,7 +20,8 @@ interface SaveBody {
 }
 
 export async function aiRoutes(app: FastifyInstance): Promise<void> {
-  const guard = { preHandler: requireRole('owner', 'admin') };
+  // AI provider and keys are platform settings: your team only.
+  const guard = { preHandler: [requireRole('owner', 'admin'), requirePlatformStaff] };
 
   app.get('/api/ai/settings', guard, async (req) => {
     const workspace = await getWorkspace(getRequestWorkspace(req).workspaceId);

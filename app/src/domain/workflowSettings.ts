@@ -73,7 +73,7 @@ export function parseWorkflowSettings(body: {
     const ids = new Set(parsed.data.map((t) => t.id));
     const workflowIds = new Set(parsed.data.map((t) => t.workflowId));
     if (ids.size !== parsed.data.length) return { ok: false, error: 'workflow target ids must be unique' };
-    if (workflowIds.size !== parsed.data.length) return { ok: false, error: 'GHL workflow ids must be unique' };
+    if (workflowIds.size !== parsed.data.length) return { ok: false, error: 'Vibesuite workflow ids must be unique' };
     out.attendanceWorkflows = parsed.data;
   }
 

@@ -1,0 +1,5 @@
+Deliverability checks the email domains behind your Google accounts, for the records that help your invitations reach the inbox, such as S-P-F, D-KIM and D-MARC. Press Check all, and each result is explained in plain language, with what to fix if something's missing.
+
+<break time="1.2s" />
+
+The Assistant reviews your own numbers and setup. Press Check my setup, and it suggests small, specific improvements. Each one has Do it and Ignore, and nothing changes until you press Do it. You can also ask it a question in your own words.

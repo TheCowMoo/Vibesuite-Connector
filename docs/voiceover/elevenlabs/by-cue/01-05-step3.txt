@@ -1,0 +1,1 @@
+Third, and this one's optional: you can start a Vibesuite workflow for each answer, Yes, Maybe or No, so every reply can trigger your follow-up automatically. You can always add these later.

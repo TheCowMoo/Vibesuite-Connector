@@ -5,6 +5,8 @@ vi.mock('../../src/api/middleware/requireAuth', () => ({
   getAuthUser: vi.fn(() => ({ id: 'u1', email: 'owner@example.com', name: 'Owner', role: 'owner' })),
   WORKSPACE_COOKIE_NAME: 'vibesuite_workspace',
   clearWorkspaceCookie: vi.fn(),
+  // The staff check has its own tests (platformStaff.test.ts); these tests run as staff.
+  requirePlatformStaff: vi.fn(async () => undefined),
 }));
 
 vi.mock('../../src/domain/workspaceStore', () => ({

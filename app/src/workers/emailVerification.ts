@@ -97,11 +97,11 @@ export async function processListVerification(listId: string, runId: string): Pr
 
   const conn = await getConnection(status.connectionId);
   if (!conn) {
-    await failRun(status, 'The GHL connection was removed before verification finished.');
+    await failRun(status, 'The Vibesuite connection was removed before verification finished.');
     return;
   }
   if (!conn.ghlLocationId) {
-    await failRun(status, 'That GHL connection has no location id.');
+    await failRun(status, 'That Vibesuite connection has no location id.');
     return;
   }
 

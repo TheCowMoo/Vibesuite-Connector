@@ -14,7 +14,7 @@ import {
   resetPassword,
   resolveSession,
 } from '../../domain/auth';
-import { getAuthUser, getRequestWorkspace, WORKSPACE_COOKIE_NAME } from '../middleware/requireAuth';
+import { getAuthUser, getRequestWorkspace, userIsPlatformStaff, WORKSPACE_COOKIE_NAME } from '../middleware/requireAuth';
 import { addWorkspaceMember, ensureDefaultWorkspace, ensureUserWorkspace, listUserWorkspaces } from '../../domain/workspaceStore';
 import type { WorkspaceSummary } from '../../domain/workspace';
 import { passwordProblem } from '../../domain/passwordPolicy';
@@ -88,6 +88,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       workspace: state?.workspace ?? null,
       workspaces: state?.workspaces ?? [],
       role: state?.workspace?.role ?? null,
+      platformStaff: user ? userIsPlatformStaff(user) : false,
       needsSetup: await needsSetup(),
     };
   });

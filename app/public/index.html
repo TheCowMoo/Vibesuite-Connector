@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Vibesuite — Control Panel</title>
+<title>Vibesuite Connect</title>
 <meta name="theme-color" content="#0D163D" />
 <link rel="icon" href="/static/logo.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -14,8 +14,8 @@
 <body>
 <header class="topbar">
   <div class="topbar__inner">
-    <a class="brand" href="/" aria-label="Vibesuite home">
-      <img src="/static/logo.png" alt="Vibesuite" class="brand__logo" />
+    <a class="brand" href="/" aria-label="Vibesuite Connect home">
+      <img src="/static/logo.png" alt="Vibesuite Connect" class="brand__logo" />
     </a>
     <div class="topbar__right">
       <div class="menu-wrap" id="workspaceWrap" hidden>
@@ -26,7 +26,7 @@
         </button>
         <div class="menu menu--right" id="workspaceMenu" data-menu role="menu"></div>
       </div>
-      <span class="role-badge" id="viewOnlyBadge" title="You can see everything in this workspace, but only an admin can make changes." hidden>View only</span>
+      <span class="role-badge" id="viewOnlyBadge" title="You can see everything here, but only an admin can make changes." hidden>View only</span>
       <div class="menu-wrap" id="helpWrap">
         <button class="topbar__help" data-menu-btn aria-haspopup="menu" aria-label="Help" title="Help">?</button>
         <div class="menu menu--right" data-menu role="menu">
@@ -71,9 +71,9 @@
       <button class="rail__link" data-view="deliverability" data-role="admin" hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>Deliverability</button>
       <button class="rail__link" data-view="advisor" data-role="admin" hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="2.5"/></svg></span>Assistant</button>
 
-      <div class="rail__group" data-viewer-hidden>Workspace</div>
+      <div class="rail__group" id="railWorkspaceGroup" data-viewer-hidden>Workspace</div>
       <button class="rail__link" data-view="team" data-role="admin" hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>Team</button>
-      <button class="rail__link" data-view="settings" data-viewer-hidden><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span>Settings</button>
+      <button class="rail__link" data-view="settings" data-viewer-hidden data-staff-only><span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span>Settings</button>
     </nav>
   </aside>
 
@@ -83,7 +83,7 @@
     <div class="page-head">
       <div>
         <h1 class="page-head__title">Google accounts</h1>
-        <p class="page-head__sub">Link a Google account so replies flow into GoHighLevel automatically.</p>
+        <p class="page-head__sub">Link a Google account so replies flow into Vibesuite automatically.</p>
       </div>
       <button class="btn btn--primary" id="newConnectionBtn" data-admin>+ Link a Google account</button>
     </div>
@@ -95,7 +95,7 @@
     <div class="empty" id="empty" hidden>
       <div class="empty__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div>
       <h2 class="empty__title">Link your first Google account</h2>
-      <p class="empty__text">Link one to start turning calendar replies into GoHighLevel activity.</p>
+      <p class="empty__text">Link one to start turning calendar replies into Vibesuite activity.</p>
       <button class="btn btn--accent" id="emptyCta" data-admin>+ Link a Google account</button>
       <button class="btn btn--ghost" id="emptyTourCta" hidden>Take the 2-minute tour</button>
     </div>
@@ -236,7 +236,7 @@
     <div class="page-head">
       <div>
         <h1 class="page-head__title">Calls &amp; attendance</h1>
-        <p class="page-head__sub">See who joined, then send the results to GoHighLevel.</p>
+        <p class="page-head__sub">See who joined, then send the results to Vibesuite.</p>
       </div>
       <div class="page-head__actions">
         <div class="menu-wrap">
@@ -395,15 +395,16 @@
     <h2 class="section-title">Invitations not yet accepted</h2>
     <div id="teamInvites"></div>
 
+    <div data-staff-only>
     <h2 class="section-title">How team invitations are emailed</h2>
 
     <div class="card">
-      <h3 class="detail__sub" style="margin-top:0">System email (via GoHighLevel)</h3>
-      <p class="muted">Team invites and password-reset emails go out through your GoHighLevel account. This doesn't affect webinar invitations — those are sent from your own Google accounts.</p>
+      <h3 class="detail__sub" style="margin-top:0">System email (via Vibesuite)</h3>
+      <p class="muted">Team invites and password-reset emails go out through your Vibesuite account. This doesn't affect webinar invitations — those are sent from your own Google accounts.</p>
 
-      <label class="field"><span class="field__label">GoHighLevel API token</span><input id="sysEmailToken" type="password" autocomplete="off" placeholder="Paste the private integration token" /><span class="field__hint">In GoHighLevel: Settings → Private Integrations.</span></label>
+      <label class="field"><span class="field__label">Vibesuite API token</span><input id="sysEmailToken" type="password" autocomplete="off" placeholder="Paste the private integration token" /><span class="field__hint">In Vibesuite: Settings → Private Integrations.</span></label>
       <div class="sender__grid">
-        <label class="field"><span class="field__label">GoHighLevel Location ID</span><input id="sysEmailLocation" placeholder="ve9EPM428h8vShlRW1KT" /></label>
+        <label class="field"><span class="field__label">Vibesuite Location ID</span><input id="sysEmailLocation" placeholder="ve9EPM428h8vShlRW1KT" /></label>
         <label class="field"><span class="field__label">From email</span><input id="sysEmailFrom" placeholder="info@connect.vibesuite.io" /></label>
         <label class="field"><span class="field__label">From name</span><input id="sysEmailFromName" placeholder="Vibesuite" /></label>
       </div>
@@ -430,13 +431,15 @@
       <span class="advanced-toggle__state">Show</span>
     </button>
     <div class="card advanced-body" id="teamWebhookCard" hidden>
-      <p class="muted" style="margin-top:0">If the email above can't be sent, the invite is passed to this GoHighLevel inbound webhook instead, so a workflow can deliver it.</p>
+      <p class="muted" style="margin-top:0">If the email above can't be sent, the invite is passed to this Vibesuite inbound webhook instead, so a workflow can deliver it.</p>
       <label class="field"><span class="field__label">Inbound webhook URL</span><input id="teamWebhookUrl" placeholder="https://services.leadconnectorhq.com/hooks/…" /></label>
       <p class="muted" id="teamWebhookStatus"></p>
       <div class="conn__actions">
         <button class="btn btn--ghost btn--sm" id="teamWebhookTest">Send test</button>
         <button class="btn btn--primary btn--sm" id="teamWebhookSave">Save</button>
       </div>
+    </div>
+
     </div>
 
     <h2 class="section-title">Weekly results email</h2>
@@ -476,7 +479,7 @@
     </div>
     <ol class="steps" id="steps">
       <li class="step is-active" data-step="1"><span class="step__num">1</span> Google account</li>
-      <li class="step" data-step="2"><span class="step__num">2</span> GoHighLevel</li>
+      <li class="step" data-step="2"><span class="step__num">2</span> Vibesuite</li>
       <li class="step" data-step="3"><span class="step__num">3</span> Automations (optional)</li>
     </ol>
     <form id="wizardForm" novalidate>
@@ -485,16 +488,16 @@
         <label class="field"><span class="field__label">Google Calendar ID <em class="req">*</em></span><input name="googleCalendarId" placeholder="owner@domain.com or primary" required /><span class="field__hint">Usually the account's email address, or "primary" for its main calendar. You'll sign in to Google after this.</span></label>
       </div>
       <div class="step-panel" data-panel="2" hidden>
-        <label class="field"><span class="field__label">GoHighLevel Location ID</span><input name="ghlLocationId" placeholder="e.g. ve9EPM428h8vShlRW1KT" /><span class="field__hint">In GoHighLevel: Settings → Business Profile, or the ID after /location/ in the address bar.</span></label>
+        <label class="field"><span class="field__label">Vibesuite Location ID</span><input name="ghlLocationId" placeholder="e.g. ve9EPM428h8vShlRW1KT" /><span class="field__hint">In Vibesuite: Settings → Business Profile, or the ID after /location/ in the address bar.</span></label>
         <fieldset class="field">
-          <legend class="field__label">How to connect GoHighLevel</legend>
+          <legend class="field__label">How to connect Vibesuite</legend>
           <label class="radio"><input type="radio" name="ghlAuthType" value="api_token" checked /> Private integration token</label>
-          <label class="radio"><input type="radio" name="ghlAuthType" value="oauth" /> Sign in with GoHighLevel (Marketplace app)</label>
+          <label class="radio"><input type="radio" name="ghlAuthType" value="oauth" /> Sign in with Vibesuite</label>
         </fieldset>
-        <label class="field" id="ghlTokenField"><span class="field__label">GoHighLevel API token</span><input name="ghlApiToken" type="password" placeholder="Paste private integration token" /><span class="field__hint">In GoHighLevel: Settings → Private Integrations → create one with Contacts, Calendars and Workflows access.</span></label>
+        <label class="field" id="ghlTokenField"><span class="field__label">Vibesuite API token</span><input name="ghlApiToken" type="password" placeholder="Paste private integration token" /><span class="field__hint">In Vibesuite: Settings → Private Integrations → create one with Contacts, Calendars and Workflows access.</span></label>
       </div>
       <div class="step-panel" data-panel="3" hidden>
-        <p class="hint">Optional — you can skip this and add it later. Paste the inbound webhook URL of a GoHighLevel workflow to start it whenever someone replies.</p>
+        <p class="hint">Optional — you can skip this and add it later. Paste the inbound webhook URL of a Vibesuite workflow to start it whenever someone replies.</p>
         <label class="field"><span class="field__label">When someone says Yes</span><input name="webhookYes" placeholder="https://services.leadconnectorhq.com/hooks/…" /></label>
         <label class="field"><span class="field__label">When someone says Maybe</span><input name="webhookMaybe" placeholder="https://…/hooks/maybe" /></label>
         <label class="field"><span class="field__label">When someone says No</span><input name="webhookNo" placeholder="https://…/hooks/no" /></label>
@@ -533,7 +536,7 @@
     </div>
     <p class="muted" id="verifyEmailTestIntro"></p>
     <label class="field"><span class="field__label">Email address</span><input id="verifyEmailTestAddress" type="email" placeholder="person@example.com" /></label>
-    <p class="muted">GoHighLevel charges this check to the location wallet — about $0.0025 per address at $2.50 per 1,000. This is a pre-send check, not a bounce.</p>
+    <p class="muted">Vibesuite charges this check to the location wallet — about $0.0025 per address at $2.50 per 1,000. This is a pre-send check, not a bounce.</p>
     <div class="invite-result" id="verifyEmailTestResult" hidden></div>
     <div class="modal__foot">
       <span class="spacer"></span>
@@ -554,19 +557,19 @@
       <label class="field"><span class="field__label">Name</span><input name="name" /></label>
       <label class="field"><span class="field__label">Google Calendar ID</span><input name="googleCalendarId" /><span class="field__hint">Usually the account's email address, or "primary" for its main calendar.</span></label>
       <button type="button" class="advanced-toggle" data-fold aria-expanded="false" aria-controls="editAdvanced">
-        <span>GoHighLevel connection &amp; webhooks</span>
+        <span>Vibesuite connection &amp; webhooks</span>
         <span class="muted" id="editAdvancedHint"></span>
         <span class="advanced-toggle__state">Show</span>
       </button>
       <div id="editAdvanced" class="advanced-body" hidden>
-        <label class="field"><span class="field__label">GoHighLevel Location ID</span><input name="ghlLocationId" /><span class="field__hint">In GoHighLevel: Settings → Business Profile, or the ID after /location/ in the address bar.</span></label>
+        <label class="field"><span class="field__label">Vibesuite Location ID</span><input name="ghlLocationId" /><span class="field__hint">In Vibesuite: Settings → Business Profile, or the ID after /location/ in the address bar.</span></label>
         <fieldset class="field">
-          <legend class="field__label">How to connect GoHighLevel</legend>
+          <legend class="field__label">How to connect Vibesuite</legend>
           <label class="radio"><input type="radio" name="ghlAuthType" value="api_token" /> Private integration token</label>
-          <label class="radio"><input type="radio" name="ghlAuthType" value="oauth" /> Sign in with GoHighLevel (Marketplace app)</label>
+          <label class="radio"><input type="radio" name="ghlAuthType" value="oauth" /> Sign in with Vibesuite</label>
         </fieldset>
-        <label class="field" id="editTokenField"><span class="field__label">GoHighLevel API token</span><input name="ghlApiToken" type="password" placeholder="Leave blank to keep current" /><span class="field__hint">In GoHighLevel: Settings → Private Integrations.</span></label>
-        <p class="hint">Optional: a GoHighLevel workflow webhook for each reply. Leave a field blank to turn it off.</p>
+        <label class="field" id="editTokenField"><span class="field__label">Vibesuite API token</span><input name="ghlApiToken" type="password" placeholder="Leave blank to keep current" /><span class="field__hint">In Vibesuite: Settings → Private Integrations.</span></label>
+        <p class="hint">Optional: a Vibesuite workflow webhook for each reply. Leave a field blank to turn it off.</p>
         <label class="field"><span class="field__label">When someone says Yes</span><input name="webhookYes" placeholder="https://services.leadconnectorhq.com/hooks/…" /></label>
         <label class="field"><span class="field__label">When someone says Maybe</span><input name="webhookMaybe" /></label>
         <label class="field"><span class="field__label">When someone says No</span><input name="webhookNo" /></label>
@@ -590,9 +593,9 @@
     </div>
     <div id="automationsBody">
       <fieldset class="field">
-        <legend class="field__label">How replies reach GoHighLevel</legend>
-        <label class="radio"><input type="radio" name="deliveryMode" value="both" /> Update GoHighLevel directly and start webhooks (recommended)</label>
-        <label class="radio"><input type="radio" name="deliveryMode" value="api" /> Only update GoHighLevel directly (status and tags)</label>
+        <legend class="field__label">How replies reach Vibesuite</legend>
+        <label class="radio"><input type="radio" name="deliveryMode" value="both" /> Update Vibesuite directly and start webhooks (recommended)</label>
+        <label class="radio"><input type="radio" name="deliveryMode" value="api" /> Only update Vibesuite directly (status and tags)</label>
         <label class="radio"><input type="radio" name="deliveryMode" value="webhook" /> Only start webhooks</label>
       </fieldset>
 
@@ -650,7 +653,7 @@
       <button class="icon-btn" data-close="verifyList" aria-label="Close">&times;</button>
     </div>
     <p class="muted" id="verifyListIntro"></p>
-    <label class="field"><span class="field__label">GoHighLevel location that pays</span><select id="verifyListConnection"></select></label>
+    <label class="field"><span class="field__label">Vibesuite location that pays</span><select id="verifyListConnection"></select></label>
     <p class="muted" id="verifyListEstimate"></p>
     <div class="invite-result" id="verifyListResult" hidden></div>
     <div class="modal__foot">
@@ -757,7 +760,7 @@
     </label>
     <label class="field"><span class="field__label">After-call action account</span>
       <select id="editSessionActionConnection"><option value="">Same as Google account</option></select>
-      <span class="field__hint">All attendees are tagged and added to workflows in this account's GoHighLevel location. Changing it reloads this account's action template.</span>
+      <span class="field__hint">All attendees are tagged and added to workflows in this account's Vibesuite location. Changing it reloads this account's action template.</span>
     </label>
     <label class="field" id="editSessionHostWrap" hidden><span class="field__label">Zoom host</span>
       <select id="editSessionHost"><option value="">Automatic</option></select>
@@ -778,7 +781,7 @@
       <h2 class="modal__title" id="sessionResultWebhooksTitle">Post-call webhooks</h2>
       <button class="icon-btn" data-close="sessionResultWebhooks" aria-label="Close">&times;</button>
     </div>
-    <p class="muted">Every matching person gets one POST to the URL for their result. Leave a field blank to turn that result off. This works without a GoHighLevel account.</p>
+    <p class="muted">Every matching person gets one POST to the URL for their result. Leave a field blank to turn that result off. This works without a Vibesuite account.</p>
     <form id="sessionResultWebhooksForm" novalidate>
       <label class="field"><span class="field__label">Attended → webhook URL</span><input name="attended" placeholder="https://hooks.example.com/attended" /></label>
       <label class="field"><span class="field__label">Brief visit → webhook URL</span><input name="partial" placeholder="https://hooks.example.com/brief-visit" /></label>
@@ -825,7 +828,7 @@
       <label class="field"><span class="field__label">Google account</span><select name="connectionId" id="sessionConnection"></select></label>
       <label class="field"><span class="field__label">After-call action account</span>
         <select name="attendanceActionConnectionId" id="sessionActionConnection"></select>
-        <span class="field__hint">Supplies the GoHighLevel location for every attendee on this call. Defaults to the Google account.</span>
+        <span class="field__hint">Supplies the Vibesuite location for every attendee on this call. Defaults to the Google account.</span>
       </label>
       <label class="field" id="sessionZoomHostWrap" hidden><span class="field__label">Zoom host</span><select name="zoomUserId" id="sessionZoomHost"><option value="">Automatic</option></select></label>
       <label class="field"><span class="field__label">Link to an invitation (optional)</span><select name="inviteId" id="sessionInvite"><option value="">None</option></select></label>
@@ -852,7 +855,7 @@
       </div>
       <p class="hint" id="attendanceActionsSummary">Tags on · no workflows · no call report webhook.</p>
 
-      <h3 class="detail__sub">1. Label results in GoHighLevel</h3>
+      <h3 class="detail__sub">1. Label results in Vibesuite</h3>
       <p class="hint">One tag per result. Blank uses the server defaults; a blank Brief visit tag falls back to the Attended tag.</p>
       <div class="sender__grid">
         <label class="field"><span class="field__label">Attended</span><input id="attTagAttended" placeholder="attended" /></label>
@@ -860,7 +863,7 @@
         <label class="field"><span class="field__label">No-show</span><input id="attTagNoShow" placeholder="no-show" /></label>
         <label class="field"><span class="field__label">Walk-in</span><input id="attTagNotInvited" placeholder="not-invited" /></label>
       </div>
-      <label class="field"><span class="field__label">Copy the result to a GoHighLevel field (optional)</span><input id="attCustomField" placeholder="GoHighLevel custom field ID" /></label>
+      <label class="field"><span class="field__label">Copy the result to a Vibesuite field (optional)</span><input id="attCustomField" placeholder="Vibesuite custom field ID" /></label>
 
       <h3 class="detail__sub">2. Add people to workflows</h3>
       <p class="hint">Add the workflows this action set may use, then write rules that choose one. First enabled match wins.</p>
@@ -913,8 +916,8 @@
       <div id="attAdvancedBody" class="advanced-body" hidden>
         <h4 class="detail__sub">How tags are sent</h4>
         <fieldset class="field">
-          <label class="radio"><input type="radio" name="attendanceDeliveryMode" value="both" /> Update GoHighLevel directly and start webhooks (recommended)</label>
-          <label class="radio"><input type="radio" name="attendanceDeliveryMode" value="api" /> Only update GoHighLevel directly</label>
+          <label class="radio"><input type="radio" name="attendanceDeliveryMode" value="both" /> Update Vibesuite directly and start webhooks (recommended)</label>
+          <label class="radio"><input type="radio" name="attendanceDeliveryMode" value="api" /> Only update Vibesuite directly</label>
           <label class="radio"><input type="radio" name="attendanceDeliveryMode" value="webhook" /> Only start webhooks</label>
           <p class="hint">Controls tags and per-person webhooks. Workflows and AI matching are separate.</p>
         </fieldset>
@@ -942,7 +945,7 @@
 <!-- Auth gate (login / first-run setup / accept invite / signup / forgot / reset) -->
 <div class="auth-gate" id="authGate" hidden>
   <div class="auth-card">
-    <img src="/static/logo.png" alt="Vibesuite" class="auth-logo" />
+    <img src="/static/logo.png" alt="Vibesuite Connect" class="auth-logo" />
     <h1 class="auth-title" id="authTitle">Sign in</h1>
     <p class="auth-sub" id="authSub">Welcome back.</p>
     <form id="authForm" novalidate>
@@ -975,7 +978,7 @@
           <option value="viewer">Viewer — sees results, can't change anything (best for clients)</option>
           <option value="member">Member — runs campaigns, contact lists and calls</option>
           <option value="admin">Admin — also manages accounts, settings and the team</option>
-          <option value="owner">Owner — full control, including billing and deleting the workspace</option>
+          <option value="owner">Owner — full control</option>
         </select>
       </label>
     </form>

@@ -1,0 +1,1 @@
+Open anyone to see What happened, in order: their email was checked, the invitation was sent, they replied, Vibesuite was updated, and whether they joined. If something went wrong, it tells you why, in plain words.

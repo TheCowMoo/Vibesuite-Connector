@@ -1,0 +1,1 @@
+For a big list, Send in rounds spreads the sending out. Choose how many people each account invites per round, and how many hours to wait in between.

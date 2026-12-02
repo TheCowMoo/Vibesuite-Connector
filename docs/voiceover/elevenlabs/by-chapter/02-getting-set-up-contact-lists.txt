@@ -1,0 +1,21 @@
+Next, Contact lists. This is where the people you want to invite live.
+
+<break time="1.2s" />
+
+Press New contact list, give it a name, and upload a spreadsheet or paste your contacts in. Then describe, in your own words, how you'd like them grouped. For example: hot, warm and cold leads.
+
+<break time="1.2s" />
+
+Press Sort into groups, and the AI sorts the whole list for you, even a very large one. A progress bar shows how far along it is, and you can keep working in the meantime.
+
+<break time="1.2s" />
+
+View shows each group and who's in it. Send invite takes you straight to Invitations, with this list already picked.
+
+<break time="1.2s" />
+
+Verify emails is optional. It checks every address before you send, so dead mailboxes are skipped. There's a small charge per check from your Vibesuite wallet, and you'll see the estimated cost before it starts.
+
+<break time="1.2s" />
+
+And if you delete a list by mistake, you have ten seconds to press Undo.

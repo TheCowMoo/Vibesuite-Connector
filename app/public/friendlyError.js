@@ -15,7 +15,7 @@
     'not authenticated': SESSION_ENDED,
     'insufficient role': NO_PERMISSION,
     'viewer access is read-only': VIEW_ONLY,
-    'no active workspace': 'You are not in an active workspace. Pick one from the workspace menu, or ask an admin to add you.',
+    'no active workspace': 'Your account isn\'t set up yet. Contact our team and we\'ll sort it out.',
     'cross-origin request rejected': 'This request was blocked for your security. Reload the page and try again.',
     'internal error': SERVER_TROUBLE,
     'redis unavailable': SERVER_TROUBLE,
@@ -84,11 +84,17 @@
     if (message === 'not found') return 'We couldn\'t find that. It may have been deleted.';
 
     if (looksTechnical(message)) return FORM_PROBLEM;
-    return sentence(message);
+    return brand(sentence(message));
+  }
+
+  /** Clients know the CRM as Vibesuite; server messages may still say GHL or GoHighLevel. */
+  function brand(text) {
+    return String(text).replace(/\bGoHighLevel\b|\bGHL\b/g, 'Vibesuite');
   }
 
   return {
     friendlyError: friendlyError,
+    brand: brand,
     SESSION_ENDED: SESSION_ENDED,
     VIEW_ONLY: VIEW_ONLY,
     OFFLINE: OFFLINE,

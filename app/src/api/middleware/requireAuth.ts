@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { env } from '../../config/env';
 import { isPublicPath } from '../../lib/authPaths';
+import { isPlatformStaff, parseStaffEmails } from '../../lib/platformStaff';
 import { readCookie, setCookie } from '../../lib/cookies';
 import { resolveSession } from '../../domain/auth';
 import type { UserRecord, UserRole } from '../../domain/authStore';
@@ -166,6 +167,27 @@ export function requireRole(...roles: UserRole[] | WorkspaceRole[]) {
       reply.code(403).send({ error: 'insufficient role' });
     }
   };
+}
+
+const STAFF = parseStaffEmails(env.PLATFORM_STAFF_EMAILS);
+
+/** Whether this signed-in user runs the platform (see lib/platformStaff.ts). */
+export function userIsPlatformStaff(user: { email?: string } | undefined): boolean {
+  if (!env.AUTH_ENABLED) return true;
+  return isPlatformStaff(user?.email, STAFF);
+}
+
+/** Platform settings and workspace management: your team only, never clients. */
+export async function requirePlatformStaff(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+  if (!env.AUTH_ENABLED) return;
+  const user = getAuthUser(req);
+  if (!user) {
+    reply.code(401).send({ error: 'not authenticated' });
+    return;
+  }
+  if (!userIsPlatformStaff(user)) {
+    reply.code(403).send({ error: 'platform staff only' });
+  }
 }
 
 export function workspaceCookieName(): string {

@@ -1,0 +1,1 @@
+While it's sending, you can Pause and Resume at any time, or press Send a batch to send the next batch right away. You don't need to keep this page open. Sending carries on without you.

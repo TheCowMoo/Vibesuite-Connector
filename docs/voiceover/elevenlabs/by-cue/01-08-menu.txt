@@ -1,0 +1,1 @@
+The three-dot menu lets you test a single email address, or remove the account. If you remove it, replies from that calendar stop coming through.

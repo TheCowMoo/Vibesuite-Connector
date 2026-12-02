@@ -262,7 +262,22 @@
 
 
   function friendly(status, raw) {
-    return FriendlyError.friendlyError(status, raw, { role: currentRole() });
+    var text = FriendlyError.friendlyError(status, raw, { role: currentRole() });
+    if (!isStaff()) text = clientWording(text);
+    return text;
+  }
+
+  /**
+   * Clients never hear about workspaces, agency plans or Settings they cannot open. Server messages
+   * are written for the people running the platform, so reword them for everyone else.
+   */
+  function clientWording(text) {
+    return String(text)
+      .replace(/(Set it|Connect one|connect it) in Settings → [^.,]+/g, 'Contact our team to set this up')
+      .replace(/\bThis workspace\b/g, 'Your account')
+      .replace(/\b(this|that) workspace\b/gi, 'your account')
+      .replace(/\ba workspace must keep\b/gi, 'Your team must keep')
+      .replace(/\bon the \w+ plan\b/g, 'on your plan');
   }
 
   function api(path, opts) {
@@ -422,6 +437,7 @@
   function toast(message, type, opts) {
     type = type || 'info';
     opts = opts || {};
+    message = FriendlyError.brand(message);
     var glyph = type === 'success' ? 'check' : (type === 'error' ? 'alert' : 'info');
     var t = document.createElement('div');
     t.className = 'toast toast--' + type;
@@ -529,13 +545,14 @@
         || name === 'advisor' || name === 'deliverability')) {
       name = 'stats';
     }
+    if (name === 'settings' && !isStaff()) name = homeView();
     if (name === 'team' && authState.enabled && !isAdmin()) name = 'connections';
     if (name === 'senders' && authState.enabled && !isAdmin()) name = 'connections';
     if (name === 'advisor' && authState.enabled && !isAdmin()) name = 'connections';
     if (name === 'deliverability' && authState.enabled && !isAdmin()) name = 'connections';
     if (name === 'deliverability' && authState.workspace && authState.workspace.plan
         && authState.workspace.plan.limits && !authState.workspace.plan.limits.deliverabilityEnabled) {
-      toast('Deliverability checks are not included in this workspace plan.', 'error');
+      toast('Deliverability checks are not included in your plan.', 'error');
       name = 'connections';
     }
     $$('.rail__link').forEach(function (b) { b.classList.toggle('is-active', b.dataset.view === name); });
@@ -663,7 +680,7 @@
       if (privileged) {
         items += '<a class="menu__item" href="/oauth/google/start?connectionId=' + encodeURIComponent(c.id) + '">' + icon('calendar') + '<span>Reconnect Google</span></a>';
         if (c.ghlAuthType === 'oauth') {
-          items += '<a class="menu__item" href="/oauth/ghl/start?connectionId=' + encodeURIComponent(c.id) + '">' + icon('link') + '<span>Connect GoHighLevel</span></a>';
+          items += '<a class="menu__item" href="/oauth/ghl/start?connectionId=' + encodeURIComponent(c.id) + '">' + icon('link') + '<span>Connect Vibesuite</span></a>';
         }
         items += menuBtn('attendanceAutomations', 'After-call action templates', 'sliders', c.id);
         items += menuBtn('verifyEmailTest', 'Test email verification', 'check', c.id);
@@ -677,7 +694,7 @@
           '<div class="conn__head"><span class="conn__name">' + esc(c.name) + '</span>' + statusChip(c.status) + '</div>' +
           '<div class="conn__meta">' +
             '<span class="conn__cal">' + icon('calendar') + esc(c.googleCalendarId) + '</span>' +
-            badge('Google · ' + googleAuth) + badge('GoHighLevel · ' + ghlAuth) +
+            badge('Google · ' + googleAuth) + badge('Vibesuite · ' + ghlAuth) +
           '</div>' +
         '</div>' +
         '<div class="conn__actions">' +
@@ -767,7 +784,7 @@
       ['declined', 'cancelled', 'rsvp-no + DND', 'Stop all messages', 'danger'],
       ['needsAction', 'pending', 'rsvp-pending', 'Nothing changes', 'neutral']
     ];
-    return '<table class="map"><thead><tr><th>They replied</th><th>GoHighLevel status</th><th>Tags</th><th>What happens next</th></tr></thead><tbody>' +
+    return '<table class="map"><thead><tr><th>They replied</th><th>Vibesuite status</th><th>Tags</th><th>What happens next</th></tr></thead><tbody>' +
       rows.map(function (r) {
         return '<tr><td><span class="dot dot--' + r[4] + '"></span>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td><td>' + esc(r[3]) + '</td></tr>';
       }).join('') + '</tbody></table>';
@@ -782,8 +799,8 @@
     var rows = [
       ['Calendar ID', c.googleCalendarId],
       ['Google auth', googleAuth],
-      ['GoHighLevel sign-in', ghlAuth],
-      ['GoHighLevel location ID', c.ghlLocationId || '—'],
+      ['Vibesuite sign-in', ghlAuth],
+      ['Vibesuite location ID', c.ghlLocationId || '—'],
       ['Webhook — Yes', webhooks.yes || '—'],
       ['Webhook — Maybe', webhooks.maybe || '—'],
       ['Webhook — No', webhooks.no || '—'],
@@ -793,7 +810,7 @@
     $('#detailBody').innerHTML =
       '<div class="detail__head">' + esc(c.name) + ' ' + statusChip(c.status) + '</div>' +
       '<table class="kv">' + rows.map(function (r) { return '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>'; }).join('') + '</table>' +
-      '<h3 class="detail__sub">What a reply does in GoHighLevel</h3>' + mappingTable();
+      '<h3 class="detail__sub">What a reply does in Vibesuite</h3>' + mappingTable();
     openModal('detail');
   }
 
@@ -805,7 +822,7 @@
     if (!c) return;
     verifyEmailTestId = id;
     document.getElementById('verifyEmailTestIntro').textContent =
-      'Checks one address through GoHighLevel before a list-wide run. It uses the GoHighLevel location on this account' +
+      'Checks one address through Vibesuite before a list-wide run. It uses the Vibesuite location on this account' +
       (c.ghlLocationId ? ' (' + c.ghlLocationId + ')' : ' — no location id is set') + '.';
     document.getElementById('verifyEmailTestAddress').value = '';
     var out = document.getElementById('verifyEmailTestResult');
@@ -829,7 +846,7 @@
       '<strong>' + esc(v.address) + ' — ' + esc(v.result) + '</strong>' +
       '<div>Risk: ' + esc(v.risk) + (reasons ? ' · ' + esc(reasons) : '') + '</div>' +
       '<div class="muted">' +
-        (v.isEmailValid ? 'GoHighLevel says this address is valid.' : 'GoHighLevel does not consider this address valid.') +
+        (v.isEmailValid ? 'Vibesuite says this address is valid.' : 'Vibesuite does not consider this address valid.') +
       '</div>';
   }
 
@@ -882,7 +899,7 @@
       ? 'Not set up yet'
       : (authType === 'oauth' ? 'Signed in' : 'Private token') + ' · ' +
         (hookCount ? hookCount + ' reply webhook' + (hookCount === 1 ? '' : 's') : 'no webhooks');
-    // Open the fold straight away when GoHighLevel still needs setting up.
+    // Open the fold straight away when Vibesuite still needs setting up.
     setFold($('#editForm [data-fold]'), !c.ghlLocationId);
     openModal('edit');
   }
@@ -1519,7 +1536,7 @@
     } else if (action === 'verifyEmailTest') {
       openVerifyEmailTest(id);
     } else if (action === 'delete') {
-      confirmDialog('Remove this Google account?', 'Replies from this calendar will stop syncing to GoHighLevel. You can link it again later.', 'Remove').then(function (ok) {
+      confirmDialog('Remove this Google account?', 'Replies from this calendar will stop syncing to Vibesuite. You can link it again later.', 'Remove').then(function (ok) {
         if (!ok) return;
         api('/api/connections/' + id, { method: 'DELETE' })
           .then(function () { toast('Google account removed', 'success'); return load(); })
@@ -3160,7 +3177,7 @@
           return;
         }
         if (a.status === 'skipped' && /different workflow/i.test(a.error || '')) {
-          confirmDialog('Add a second workflow?', 'This person already has a workflow for this call. GoHighLevel may run both. Continue?', 'Add anyway').then(function (ok) {
+          confirmDialog('Add a second workflow?', 'This person already has a workflow for this call. Vibesuite may run both. Continue?', 'Add anyway').then(function (ok) {
             if (ok) send(true).catch(function (e) { toast(e.message, 'error'); });
           });
           return;
@@ -4169,7 +4186,7 @@
                   '<span class="audit-row__detail">' + esc(row.detail || '') + '</span>' +
                   '<span class="audit-row__when">' + esc(prettyDate(row.at)) + '</span></div>';
               }).join('') + '</div>'
-            : '<span class="muted">No workspace activity yet.</span>';
+            : '<span class="muted">No activity yet.</span>';
         })
         .catch(function (e) { auditEl.textContent = e.message; });
     }
@@ -4410,7 +4427,7 @@
     var pct = total ? Math.max(1, Math.min(100, Math.round((checked / total) * 100))) : 0;
     return '<div class="gauge"><div class="gauge__bar"><span style="width:' + pct + '%"></span></div>' +
       '<div class="gauge__label">Verified <strong>' + checked.toLocaleString() + '</strong> of ' +
-      total.toLocaleString() + ' · ' + (v.billableChecks || 0).toLocaleString() + ' GoHighLevel checks · ~$' +
+      total.toLocaleString() + ' · ' + (v.billableChecks || 0).toLocaleString() + ' Vibesuite checks · ~$' +
       Number(v.estimatedCostUsd || 0).toFixed(2) + '</div></div>';
   }
 
@@ -4584,13 +4601,13 @@
       ? conns.map(function (c) {
           return '<option value="' + esc(c.id) + '">' + esc(c.name) + ' — ' + esc(c.ghlLocationId) + '</option>';
         }).join('')
-      : '<option value="">No Google account is linked to a GoHighLevel location yet</option>';
+      : '<option value="">No Google account is linked to a Vibesuite location yet</option>';
     if (v.connectionId && conns.some(function (c) { return c.id === v.connectionId; })) {
       sel.value = v.connectionId;
     }
 
     document.getElementById('verifyListIntro').textContent =
-      'Checks this list’s email addresses through GoHighLevel before sending. This is a pre-send check, not a bounce.';
+      'Checks this list’s email addresses through Vibesuite before sending. This is a pre-send check, not a bounce.';
     var cap = Number(listVerifyConfig.maxPerRun || 10000);
     var costPer1000 = Number(listVerifyConfig.costPer1000 || 2.5);
     var checks = Math.min(unchecked, cap);
@@ -4611,7 +4628,7 @@
     if (!verifyListId) return;
     var connectionId = document.getElementById('verifyListConnection').value;
     if (!connectionId) {
-      toast('No Google account is linked to a GoHighLevel location yet', 'error');
+      toast('No Google account is linked to a Vibesuite location yet', 'error');
       return;
     }
     var btn = document.getElementById('verifyListStart');
@@ -5296,6 +5313,15 @@
     return authState.role || (authState.user && authState.user.role) || 'member';
   }
 
+  /**
+   * Platform staff (PLATFORM_STAFF_EMAILS on the server) run the hosted service and see workspaces
+   * and Settings. Everyone else is a client. With auth off, or an older server, everyone is staff.
+   */
+  function isStaff() {
+    if (!authState.enabled) return true;
+    return authState.platformStaff !== false;
+  }
+
   function isViewer() {
     return authState.enabled && currentRole() === 'viewer';
   }
@@ -5407,10 +5433,19 @@
     $$('[data-admin]').forEach(function (b) { b.hidden = !privileged; });
     var viewer = isViewer();
     $$('[data-viewer-hidden]').forEach(function (el) { el.hidden = viewer; });
+    // Clients never see platform settings or workspace management.
+    var staff = isStaff();
+    $$('[data-staff-only]').forEach(function (el) { if (!staff) el.hidden = true; });
+    var group = document.getElementById('railWorkspaceGroup');
+    if (group) {
+      group.textContent = staff ? 'Workspace' : 'Your team';
+      // A client member has no Team or Settings link, so the heading would label nothing.
+      if (!staff && !privileged) group.hidden = true;
+    }
     document.getElementById('viewOnlyBadge').hidden = !viewer;
     var connectionSub = document.querySelector('#view-connections .page-head__sub');
     if (connectionSub && !privileged && authState.enabled) {
-      connectionSub.textContent = 'A workspace admin links Google accounts. Ask them to link one for this workspace.';
+      connectionSub.textContent = 'An admin links Google accounts. Ask them to link one for you.';
     }
     var deliverabilityLink = document.querySelector('.rail__link[data-view="deliverability"]');
     if (deliverabilityLink && authState.workspace && authState.workspace.plan
@@ -5431,7 +5466,7 @@
   function applyWorkspaceBranding(workspace) {
     var branding = (workspace && workspace.branding) || {};
     var logo = branding.logoUrl || '/static/logo.png';
-    var alt = workspace ? workspace.name : 'Vibesuite';
+    var alt = workspace ? workspace.name : 'Vibesuite Connect';
     var image = document.querySelector('.brand__logo');
     if (image) {
       image.src = logo;
@@ -5442,7 +5477,7 @@
       authLogo.src = logo;
       authLogo.alt = alt;
     }
-    document.title = workspace ? workspace.name + ' — Control Panel' : 'Vibesuite — Control Panel';
+    document.title = workspace ? workspace.name + ' — Vibesuite Connect' : 'Vibesuite Connect';
     var accent = String(branding.accentColor || '');
     if (/^#[0-9a-f]{6}$/i.test(accent)) {
       document.documentElement.style.setProperty('--royal', accent);
@@ -5481,7 +5516,7 @@
     if (!wrap) return;
     var workspace = authState.workspace;
     var enabled = !!(authState.enabled && authState.user && workspace);
-    wrap.hidden = !enabled;
+    wrap.hidden = !enabled || !isStaff();
     if (!enabled) {
       applyWorkspaceBranding(null);
       return;
@@ -5898,7 +5933,7 @@
         renderTeamInvites(d.invites || []);
         renderTeamAudit(d.audit || []);
         document.getElementById('teamWebhookUrl').value = (d.settings && d.settings.inviteWebhookUrl) || '';
-        loadSystemEmail();
+        if (isStaff()) loadSystemEmail();
         loadDigest();
       })
       .catch(function (e) {
@@ -5906,7 +5941,7 @@
       });
   }
 
-  /* ---- System email (GoHighLevel) ----
+  /* ---- System email (Vibesuite) ----
    * Platform email only: team invites and account notices. Calendar invitations are untouched. */
 
   var systemEmailDefaults = { subject: '', body: '' };
@@ -5992,7 +6027,7 @@
     withBusy(btn, api('/api/team/system-email/test', { method: 'POST' }))
       .then(function (r) {
         if (r.ok) {
-          toast('Test email sent to ' + r.to + ' via ' + (r.via === 'ghl' ? 'GoHighLevel' : 'the fallback webhook'), 'success');
+          toast('Test email sent to ' + r.to + ' via ' + (r.via === 'ghl' ? 'Vibesuite' : 'the fallback webhook'), 'success');
         } else {
           toast('Test failed: ' + (r.detail || 'unknown error'), 'error');
         }
@@ -6090,7 +6125,7 @@
         var deliveryText = sendEmail
           ? delivery
             ? delivery.ok
-              ? 'Email sent via ' + (delivery.via === 'ghl' ? 'GoHighLevel' : delivery.via) + '.'
+              ? 'Email sent via ' + (delivery.via === 'ghl' ? 'Vibesuite' : delivery.via) + '.'
               : 'Email could not be sent: ' + (delivery.detail || 'unknown error') + '. Copy the link below instead.'
             : 'Email delivery was not attempted.'
           : 'Link generated. No email was sent.';
@@ -6199,8 +6234,8 @@
           var added = document.getElementById('inviteMemberResult');
           added.hidden = false;
           added.className = 'invite-result invite-result--success';
-          added.innerHTML = '<div><strong>' + esc(r.invite.email) + '</strong> was already a panel user and has been added to this workspace as ' + esc(r.invite.role) + '.</div>';
-          toast('Added to workspace', 'success');
+          added.innerHTML = '<div><strong>' + esc(r.invite.email) + '</strong> was already a panel user and has been added to your team as ' + esc(r.invite.role) + '.</div>';
+          toast('Added to your team', 'success');
           loadTeam();
           return;
         }
@@ -7094,7 +7129,7 @@
       { done: hasCall, title: 'Add a call or webinar (optional)', text: 'Link the Zoom or WebinarGeek session so attendance and no-shows are tracked.', view: 'attendance', cta: 'Calls' }
     ];
     if (isAdmin()) {
-      steps.push({ done: false, title: 'Invite the client as a viewer', text: 'Viewers can see the workspace and its reporting, but cannot change or send anything.', view: 'team', cta: 'Team' });
+      steps.push({ done: false, title: 'Invite the client as a viewer', text: 'Viewers can see all your results, but cannot change or send anything.', view: 'team', cta: 'Team' });
     }
     return '<div class="card onboarding">' +
       '<div><h3 class="card__title">Set up ' + esc((authState.workspace && authState.workspace.name) || 'this workspace') + '</h3>' +
@@ -8788,7 +8823,7 @@
       '<div class="conn__actions">' + actions.join('') + '</div></div>';
   }
 
-  /** "What happened" — checked, invited, replied, GoHighLevel, call (see contactTimeline.js). */
+  /** "What happened" — checked, invited, replied, Vibesuite, call (see contactTimeline.js). */
   function crmTimelineHtml(row) {
     var steps = ContactTimeline.buildContactTimeline(row);
     if (!steps.length) return '';
@@ -9465,7 +9500,7 @@
         '<div class="summary__item"><span class="summary__value summary__value--' + (uncertain ? 'warning' : 'neutral') + '">' + uncertain.toLocaleString() + '</span><span class="summary__label">catch-all / unknown</span></div>' +
         '<div class="summary__item"><span class="summary__value summary__value--' + (v.unchecked ? 'warning' : 'neutral') + '">' + (v.unchecked || 0).toLocaleString() + '</span><span class="summary__label">unchecked</span></div>' +
       '</div>' +
-      '<p class="muted">Pre-send GoHighLevel mailbox check, not a bounce. ' +
+      '<p class="muted">Pre-send Vibesuite mailbox check, not a bounce. ' +
         (rates.undeliverable !== undefined ? rates.undeliverable + '% undeliverable · ' : '') +
         (rates.catchAll !== undefined ? rates.catchAll + '% catch-all · ' : '') +
         (rates.unknown !== undefined ? rates.unknown + '% unknown · ' : '') +
@@ -10476,7 +10511,7 @@
     },
     {
       title: 'Watch who replies',
-      body: 'Yes, No and Maybe come back on their own, and are copied into GoHighLevel with the status and tags you picked.'
+      body: 'Yes, No and Maybe come back on their own, and are copied into Vibesuite with the status and tags you picked.'
     },
     {
       title: 'See who turned up',
@@ -11199,7 +11234,7 @@
         '<div class="summary__item"><span class="summary__value summary__value--' + (uncertain ? 'warning' : 'neutral') + '">' + uncertain.toLocaleString() + '</span><span class="summary__label">catch-all / unknown</span></div>' +
         '<div class="summary__item"><span class="summary__value summary__value--' + (v.unchecked ? 'warning' : 'neutral') + '">' + (v.unchecked || 0).toLocaleString() + '</span><span class="summary__label">unchecked (' + rate(v.unchecked, v.total) + '%)</span></div>' +
       '</div>' +
-      '<p class="muted">Pre-send GoHighLevel mailbox checks, not bounces. Undeliverable rate includes do-not-send; unchecked uses the total audience.</p>' +
+      '<p class="muted">Pre-send Vibesuite mailbox checks, not bounces. Undeliverable rate includes do-not-send; unchecked uses the total audience.</p>' +
       (rows
         ? '<div class="table-scroll"><table class="map"><thead><tr><th>Campaign</th><th>Checked</th><th>Deliverable</th><th>Excluded</th><th>Catch-all / unknown</th><th>Unchecked</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
         : '');

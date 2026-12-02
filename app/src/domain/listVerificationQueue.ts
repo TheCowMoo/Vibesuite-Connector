@@ -44,10 +44,10 @@ export async function enqueueListVerification(
   if (!rec.result) throw new Error('list has no segmentation result — run Segment first');
 
   const connectionId = String(options.connectionId || '').trim();
-  if (!connectionId) throw new Error('choose a GHL connection to pay for verification');
+  if (!connectionId) throw new Error('choose a Vibesuite connection to pay for verification');
   const conn = await getConnection(connectionId);
-  if (!conn) throw new Error('GHL connection not found');
-  if (!conn.ghlLocationId) throw new Error('that GHL connection has no location id');
+  if (!conn) throw new Error('Vibesuite connection not found');
+  if (!conn.ghlLocationId) throw new Error('that Vibesuite connection has no location id');
 
   const segments = cleanSegments(options.segments);
   const plan = extractRecipients(rec.result, segments);

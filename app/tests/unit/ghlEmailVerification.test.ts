@@ -70,7 +70,7 @@ describe('verifyEmailWithGhl', () => {
   it('requires an email and a location id before spending a check', async () => {
     await expect(verifyEmailWithGhl(conn, '  ')).rejects.toThrow('email address is required');
     await expect(verifyEmailWithGhl({ ...conn, ghlLocationId: '' }, 'a@b.com')).rejects.toThrow(
-      'GHL location id is missing',
+      'Vibesuite location id is missing',
     );
     expect(ghlRequestMock).not.toHaveBeenCalled();
   });
@@ -84,7 +84,7 @@ describe('describeGhlVerificationError', () => {
     expect(describeGhlVerificationError(error(403))).toContain('lc-email.readonly');
     expect(describeGhlVerificationError(error(402))).toContain('wallet');
     expect(describeGhlVerificationError(error(400))).toContain('LC Email or Mailgun');
-    expect(describeGhlVerificationError(error(401))).toContain('reconnect GHL');
+    expect(describeGhlVerificationError(error(401))).toContain('reconnect Vibesuite');
   });
 
   it('keeps provider detail for ordinary failures', () => {

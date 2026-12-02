@@ -1,0 +1,1 @@
+Automations decides how replies reach Vibesuite: updating the contact directly, starting your workflows, or both. You can also add rules, for example: when the event title contains Masterclass and the answer is Yes, start this workflow.

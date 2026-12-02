@@ -312,7 +312,7 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
     const remainingInvitations = Math.max(0, workspace.plan.limits.monthlyInvitations - usage.invitationsSent);
     if (plannedInvitations > remainingInvitations) {
       reply.code(403).send({
-        error: `This send needs ${plannedInvitations.toLocaleString()} invitations but only ${remainingInvitations.toLocaleString()} remain on the ${workspace.plan.tier} plan this month. Reduce the audience or ask your agency to raise the plan.`,
+        error: `This send needs ${plannedInvitations.toLocaleString()} invitations but only ${remainingInvitations.toLocaleString()} remain on your plan this month. Reduce the audience, or contact our team to raise your limit.`,
       });
       return;
     }

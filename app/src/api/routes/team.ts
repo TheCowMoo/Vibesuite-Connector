@@ -40,7 +40,7 @@ import { DEFAULT_INVITE_TEMPLATE, INVITE_PLACEHOLDERS, renderInviteEmail, valida
 import { sendSystemEmail } from '../../domain/systemEmail';
 import { digestRecipients, getDigestSettings, saveDigestSettings, sendDigest } from '../../domain/weeklyDigestRun';
 import { parseDigestSettings } from '../../domain/weeklyDigest';
-import { getAuthUser, getRequestWorkspace, requireRole } from '../middleware/requireAuth';
+import { getAuthUser, getRequestWorkspace, requirePlatformStaff, requireRole, userIsPlatformStaff } from '../middleware/requireAuth';
 import type { WorkspaceRole } from '../../domain/workspace';
 
 const ROLES: UserRole[] = ['owner', 'admin', 'member', 'viewer'];
@@ -78,6 +78,8 @@ function actingUser(req: FastifyRequest): UserRecord | null {
 
 export async function teamRoutes(app: FastifyInstance): Promise<void> {
   const guard = { preHandler: requireRole('owner', 'admin') };
+  // System email and the backup invite webhook are platform settings: your team only.
+  const staffGuard = { preHandler: [requireRole('owner', 'admin'), requirePlatformStaff] };
   const baseUrl = (): string => env.OAUTH_BASE_URL;
 
   app.get('/api/team', guard, async (req, reply) => {
@@ -116,7 +118,10 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
           expiresAt: i.expiresAt,
           inviteUrl: i.inviteUrl,
         })),
-      settings: { inviteWebhookUrl: settings.inviteWebhookUrl || env.TEAM_INVITE_WEBHOOK_URL || '' },
+      // The backup invite webhook is a platform setting; clients never see its URL.
+      settings: userIsPlatformStaff(getAuthUser(req))
+        ? { inviteWebhookUrl: settings.inviteWebhookUrl || env.TEAM_INVITE_WEBHOOK_URL || '' }
+        : {},
       audit: await listWorkspaceAudit(workspaceId, 50),
     };
   });
@@ -345,12 +350,12 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.get('/api/team/settings', guard, async () => {
+  app.get('/api/team/settings', staffGuard, async () => {
     const s = await getTeamSettings();
     return { inviteWebhookUrl: s.inviteWebhookUrl || '', envDefault: env.TEAM_INVITE_WEBHOOK_URL || '' };
   });
 
-  app.put('/api/team/settings', guard, async (req, reply) => {
+  app.put('/api/team/settings', staffGuard, async (req, reply) => {
     const b = req.body as { inviteWebhookUrl?: string };
     const url = (b.inviteWebhookUrl ?? '').trim();
     if (url && !/^https?:\/\//i.test(url)) {
@@ -379,7 +384,7 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
     body: s.bodyTemplate || DEFAULT_INVITE_TEMPLATE.body,
   });
 
-  app.get('/api/team/system-email', guard, async () => {
+  app.get('/api/team/system-email', staffGuard, async () => {
     const resolved = await resolveSystemEmailSettings();
     return {
       configured: systemEmailConfigured(resolved),
@@ -392,7 +397,7 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.put('/api/team/system-email', guard, async (req, reply) => {
+  app.put('/api/team/system-email', staffGuard, async (req, reply) => {
     const b = req.body as Partial<SystemEmailSettings> & { clearToken?: boolean };
     const existing = await getSystemEmailSettings();
 
@@ -436,7 +441,7 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Render the saved (or in-editor) template with sample values. */
-  app.post('/api/team/system-email/preview', guard, async (req) => {
+  app.post('/api/team/system-email/preview', staffGuard, async (req) => {
     const b = (req.body || {}) as { subjectTemplate?: string; bodyTemplate?: string };
     const stored = await getSystemEmailSettings();
     const rendered = renderInviteEmail(
@@ -450,7 +455,7 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
   });
 
   /** Send the rendered template to the signed-in admin, proving connection and template at once. */
-  app.post('/api/team/system-email/test', guard, async (req, reply) => {
+  app.post('/api/team/system-email/test', staffGuard, async (req, reply) => {
     const me = getAuthUser(req);
     if (!me?.email) {
       reply.code(400).send({ error: 'no signed-in address to send the test to' });
@@ -468,7 +473,7 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
     return { ...res, to: me.email };
   });
 
-  app.post('/api/team/settings/test', guard, async () => {
+  app.post('/api/team/settings/test', staffGuard, async () => {
     const url = await resolveInviteWebhookUrl();
     if (!url) return { ok: false, detail: 'no invite webhook configured' };
     try {

@@ -93,7 +93,7 @@ export function applyVerificationPolicy(
     const parts: string[] = [];
     if (summary.catchAll) parts.push(`${summary.catchAll} catch-all`);
     if (summary.unknown) parts.push(`${summary.unknown} unknown`);
-    warnings.push(`${parts.join(' and ')} — GHL could not confirm those addresses, so they will still be invited.`);
+    warnings.push(`${parts.join(' and ')} — Vibesuite could not confirm those addresses, so they will still be invited.`);
   }
   if (summary.unchecked > 0) {
     warnings.push(

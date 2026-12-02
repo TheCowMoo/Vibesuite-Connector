@@ -1,0 +1,1 @@
+Choose the video call people will join. The join link is added to every invitation for you.

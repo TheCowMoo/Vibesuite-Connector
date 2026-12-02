@@ -43,6 +43,12 @@ describe('friendlyError', () => {
     expect(friendlyError(400, 'totalBytes must be a positive integer')).toBe(FORM_PROBLEM);
   });
 
+  it('calls the CRM Vibesuite, whatever the server says', () => {
+    expect(friendlyError(400, 'GHL wallet has no email-verification credits')).toBe('Vibesuite wallet has no email-verification credits.');
+    expect(friendlyError(400, 'no GoHighLevel contact found for this email')).toBe('No Vibesuite contact found for this email.');
+    expect(friendlyErrorModule.brand('GHLX stays, GHL goes')).toBe('GHLX stays, Vibesuite goes');
+  });
+
   it('keeps readable messages but makes them proper sentences', () => {
     expect(friendlyError(400, 'pick a contact list first')).toBe('Pick a contact list first.');
     expect(friendlyError(429, 'too many attempts — try again later')).toBe('Too many attempts — try again later.');

@@ -1,6 +1,6 @@
 /*
  * "What happened to this person?" — one ordered story per campaign contact:
- * checked → invited → replied → passed to GoHighLevel → joined the call.
+ * checked → invited → replied → passed to Vibesuite → joined the call.
  * Answers the usual support question ("why didn't X get it?") without reading logs.
  * Pure: takes a Campaign contacts row and returns steps. Shared with unit tests.
  */
@@ -27,11 +27,11 @@
     if (/invalid_grant|token has been expired|revoked/i.test(e)) return 'Google access expired. Reconnect this Google account, then send again.';
     if (/service account/i.test(e)) return e;
     if (/quota|rate ?limit|429/i.test(e)) return 'Google was sending too fast and asked us to wait. It is retried automatically.';
-    if (/401|unauthori[sz]ed/i.test(e)) return 'GoHighLevel rejected the sign-in. Check the GoHighLevel token on this Google account.';
-    if (/404|not found/i.test(e)) return 'GoHighLevel could not find the contact or appointment.';
-    if (/timeout|ECONN|ETIMEDOUT|network/i.test(e)) return 'GoHighLevel did not answer in time. It is retried automatically.';
-    if (/5\d\d/.test(e)) return 'GoHighLevel had a problem on their side. It is retried automatically.';
-    return e || 'Unknown error.';
+    if (/401|unauthori[sz]ed/i.test(e)) return 'Vibesuite rejected the sign-in. Check the Vibesuite token on this Google account.';
+    if (/404|not found/i.test(e)) return 'Vibesuite could not find the contact or appointment.';
+    if (/timeout|ECONN|ETIMEDOUT|network/i.test(e)) return 'Vibesuite did not answer in time. It is retried automatically.';
+    if (/5\d\d/.test(e)) return 'Vibesuite had a problem on their side. It is retried automatically.';
+    return e ? e.replace(/\bGoHighLevel\b|\bGHL\b/g, 'Vibesuite') : 'Unknown error.';
   }
 
   var VERIFY = {
@@ -88,20 +88,20 @@
     (row.ghlSync || []).slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (g) {
       var word = RSVP[g.rsvp] || g.rsvp;
       if (!g.ok) {
-        steps.push({ at: g.at, tone: 'bad', title: 'GoHighLevel update failed (' + word + ')', detail: explainError(g.error) });
+        steps.push({ at: g.at, tone: 'bad', title: 'Vibesuite update failed (' + word + ')', detail: explainError(g.error) });
         return;
       }
       if (g.contactFound === false) {
         steps.push({
-          at: g.at, tone: g.webhook ? 'warn' : 'bad', title: 'No GoHighLevel contact for ' + word,
-          detail: 'No contact with this email exists in GoHighLevel, so no tags were added.' + (g.webhook ? ' The reply webhook was still sent.' : '')
+          at: g.at, tone: g.webhook ? 'warn' : 'bad', title: 'No Vibesuite contact for ' + word,
+          detail: 'No contact with this email exists in Vibesuite, so no tags were added.' + (g.webhook ? ' The reply webhook was still sent.' : '')
         });
         return;
       }
       var how = [];
       if (g.contactFound) how.push('contact tagged');
       if (g.webhook) how.push('webhook sent');
-      steps.push({ at: g.at, tone: 'ok', title: 'GoHighLevel updated (' + word + ')', detail: how.length ? how.join(', ').replace(/^./, function (c) { return c.toUpperCase(); }) + '.' : undefined });
+      steps.push({ at: g.at, tone: 'ok', title: 'Vibesuite updated (' + word + ')', detail: how.length ? how.join(', ').replace(/^./, function (c) { return c.toUpperCase(); }) + '.' : undefined });
     });
 
     if (row.zoom === 'attended' || row.zoom === 'partial' || row.zoom === 'walk_in') {

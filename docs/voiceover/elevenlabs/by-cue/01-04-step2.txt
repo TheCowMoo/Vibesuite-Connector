@@ -1,0 +1,1 @@
+Second, connect it to your Vibesuite account. Enter your Vibesuite Location ID, then either sign in with Vibesuite, or paste your private integration token. The hint under each box tells you exactly where to find it.

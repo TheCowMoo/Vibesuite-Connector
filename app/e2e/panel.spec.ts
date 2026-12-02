@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { draftCampaign, mockApi, NOW } from './mockApi';
+import { draftCampaign, me, mockApi, NOW } from './mockApi';
 
 /*
  * Panel behaviour with a mocked API. Times are pinned to Manila so the time-zone labels are
@@ -177,4 +177,28 @@ test('the weekly results email can be turned on from the Team page', async ({ pa
   await expect(page.locator('#digestRecipients')).toContainText('client@acme.com');
   const put = calls.find((c) => c.method === 'PUT' && c.path === '/api/team/digest');
   expect(put?.body).toMatchObject({ enabled: true, weekday: 5, hour: 9, timeZone: 'Asia/Manila' });
+});
+
+test.describe('clients (not platform staff)', () => {
+  test('see no workspace switcher, no Settings, and no platform email setup', async ({ page }) => {
+    await mockApi(page, 'owner', { 'GET /api/auth/me': me('owner', false) });
+    await page.goto('/?view=settings');
+    await expect(page.locator('#view-campaigns')).toBeVisible();
+    await expect(page.locator('#workspaceWrap')).toBeHidden();
+    await expect(page.locator('.rail__link[data-view="settings"]')).toBeHidden();
+    await expect(page.locator('#railWorkspaceGroup')).toHaveText('Your team');
+
+    await page.locator('.rail__link[data-view="team"]').click();
+    await expect(page.locator('#digestCard')).toBeVisible();
+    await expect(page.locator('#sysEmailToken')).toBeHidden();
+  });
+
+  test('never read about Settings they cannot open', async ({ page }) => {
+    await mockApi(page, 'owner', {
+      'GET /api/auth/me': me('owner', false),
+      'GET /api/campaigns': () => ({ status: 400, json: { error: 'This workspace can run 2 active campaigns on the starter plan.' } }),
+    });
+    await page.goto('/');
+    await expect(page.locator('#campaignsList')).toContainText('Your account can run 2 active campaigns on your plan.');
+  });
 });

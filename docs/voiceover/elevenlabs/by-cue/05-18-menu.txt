@@ -1,0 +1,1 @@
+The three-dot menu has the occasional options: change the Zoom host, add a stop time, send in rounds, End sending, or Delete.
