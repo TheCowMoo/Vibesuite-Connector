@@ -45,9 +45,23 @@
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
   function pct(part, whole) { return whole ? Math.round((part / whole) * 1000) / 10 : 0; }
   function isoDate(ms) { return new Date(ms).toISOString().slice(0, 10); }
-  function localZone() {
-    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; }
+  /** Brightpath is a New York business: its times read the same on any computer (see FormatDate.setDisplayZone). */
+  var TIME_ZONE = 'America/New_York';
+  function localZone() { return TIME_ZONE; }
+
+  /** `ms` moved to hour:minute on the same New York day, so events start at round times (2:00 PM, not 11:46 AM). */
+  function atNewYork(ms, hour, minute) {
+    var parts = {};
+    new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' })
+      .formatToParts(new Date(ms)).forEach(function (p) { parts[p.type] = Number(p.value); });
+    var wall = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour % 24, parts.minute);
+    var offset = wall - Math.floor(ms / 60000) * 60000; // New York's offset from UTC at that moment
+    return Date.UTC(parts.year, parts.month - 1, parts.day, hour, minute || 0) - offset;
   }
+  // The three events: last month's masterclass (done), this month's (coming up), January's workshop.
+  function pastCallAt(now) { return atNewYork(now - 6 * DAY, 14); }
+  function nextCallAt(now) { return atNewYork(now + 9 * DAY, 14); }
+  function januaryAt(now) { return atNewYork(now + 34 * DAY, 11); }
 
   /** A fixed pseudo-random number in [0, 1) for (index, salt): the same demo every time. */
   function rand(i, salt) {
@@ -187,7 +201,7 @@
   function cohort(campaignId, now) {
     var spec = COHORTS[campaignId];
     if (!spec) return [];
-    var callStart = now - 6 * DAY;
+    var callStart = pastCallAt(now);
     var sentFrom = now - spec.sentFromDays * DAY;
     var sentTo = now - spec.sentToDays * DAY;
     var failedAt = {};
@@ -280,8 +294,8 @@
   /* ---- Calls ---- */
 
   function sessionRecords(now) {
-    var past = now - 6 * DAY;
-    var next = now + 9 * DAY;
+    var past = pastCallAt(now);
+    var next = nextCallAt(now);
     return [
       { id: 'demo-session-1', title: 'November Masterclass — live', provider: 'zoom', sessionType: 'webinar',
         externalId: '845 2231 9087', status: 'synced', startTime: new Date(past).toISOString(),
@@ -311,7 +325,7 @@
         joinedAt: c.joinedAt, leftAt: c.leftAt, durationSec: c.durationSec, attentivenessScore: c.score, behavior: behavior(c)
       };
     });
-    var callStart = now - 6 * DAY;
+    var callStart = pastCallAt(now);
     var walkIns = WALK_INS.map(function (w, k) {
       var joined = callStart + (3 + k * 4) * MIN;
       return { email: w.email, name: w.name, status: 'attended', durationSec: w.minutes * 60, attentivenessScore: 55 + k * 9,
@@ -357,7 +371,7 @@
         event: {
           summary: 'Live masterclass: 5 steps to a full client calendar',
           description: 'Join Sarah for a free 60-minute live masterclass. Bring your questions — there is live Q&A at the end.',
-          start: new Date(now + 9 * DAY).toISOString(), end: new Date(now + 9 * DAY + HOUR).toISOString(), timeZone: tz
+          start: new Date(nextCallAt(now)).toISOString(), end: new Date(nextCallAt(now) + HOUR).toISOString(), timeZone: tz
         },
         copyVariants: [
           { id: 'A', summary: 'Live masterclass: 5 steps to a full client calendar' },
@@ -373,7 +387,7 @@
         event: {
           summary: 'Client-only workshop: planning your year',
           description: 'A hands-on session for existing clients. We will map out your first 90 days together.',
-          start: new Date(now + 34 * DAY).toISOString(), end: new Date(now + 34 * DAY + 90 * MIN).toISOString(), timeZone: tz
+          start: new Date(januaryAt(now)).toISOString(), end: new Date(januaryAt(now) + 90 * MIN).toISOString(), timeZone: tz
         },
         sendByAt: now + 2 * DAY + 17 * HOUR,
         createdAt: now - DAY, counts: { total: 0, sent: 0, pending: 0, failed: 0 }, perSender: []
@@ -384,7 +398,7 @@
         event: {
           summary: 'Live masterclass: turning followers into clients',
           description: 'A free live masterclass with Sarah.',
-          start: new Date(now - 6 * DAY).toISOString(), end: new Date(now - 6 * DAY + HOUR).toISOString(), timeZone: tz
+          start: new Date(pastCallAt(now)).toISOString(), end: new Date(pastCallAt(now) + HOUR).toISOString(), timeZone: tz
         },
         copyVariants: [
           { id: 'A', summary: 'Live masterclass: turning followers into clients' },
@@ -718,6 +732,7 @@
   }
 
   return {
+    timeZone: TIME_ZONE,
     respond: respond,
     /** Campaign contacts opens on this one: its call has results, so there is someone to follow up. */
     preferredCrmCampaignId: 'demo-camp-nov',

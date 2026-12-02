@@ -46,3 +46,20 @@ describe('formatDate', () => {
     expect(formatRange(DEC3_2PM, DEC3_2PM + 86400000, MANILA)).toBe('Thu 3 Dec, 2:00 PM – Fri 4 Dec, 2:00 PM');
   });
 });
+
+describe('display zone (sample business)', () => {
+  it('shows times in the display zone when set, and the browser zone again when cleared', () => {
+    const now = Date.UTC(2026, 11, 1);
+    try {
+      formatDateModule.setDisplayZone('America/New_York');
+      expect(formatDateModule.currentZone()).toBe('America/New_York');
+      // 06:00 UTC on 3 Dec is 1:00 AM in New York.
+      expect(formatDateTime(DEC3_2PM, { zone: true, now })).toBe('Thu 3 Dec, 1:00 AM (New York time)');
+      // A zone passed in still wins.
+      expect(formatDateTime(DEC3_2PM, MANILA)).toBe('Thu 3 Dec, 2:00 PM');
+    } finally {
+      formatDateModule.setDisplayZone(null);
+    }
+    expect(formatDateModule.currentZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+  });
+});

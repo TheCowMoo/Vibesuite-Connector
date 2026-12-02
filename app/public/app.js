@@ -1589,7 +1589,7 @@
   function loadInvitesView() {
     var tz = document.getElementById('inviteTimezone');
     if (tz && !tz.value) {
-      try { tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
+      tz.value = FormatDate.currentZone();
     }
     document.getElementById('inviteHistory').innerHTML = skeletonCards(3);
     return Promise.all([
@@ -6409,7 +6409,7 @@
         document.getElementById('digestHour').value = String(s.hour === undefined ? 9 : s.hour);
         var tz = s.timeZone;
         if (!tz || (tz === 'UTC' && !s.enabled)) {
-          try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { tz = 'UTC'; }
+          tz = FormatDate.currentZone();
         }
         document.getElementById('digestTz').value = tz;
         document.getElementById('digestIncludeAdmins').checked = !!s.includeAdmins;
@@ -7939,7 +7939,7 @@
     document.getElementById('campName').value = '';
     document.getElementById('campSummary').value = '';
     setRichTextareaValue('campDesc', '', true);
-    document.getElementById('campTz').value = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC';
+    document.getElementById('campTz').value = FormatDate.currentZone();
 
     var start = new Date(Date.now() + 86400000);
     start.setHours(10, 0, 0, 0);
@@ -10879,6 +10879,7 @@
     opts = opts || {};
     demoMode.on = true;
     demoMode.fromWalkthrough = !!opts.fromWalkthrough;
+    FormatDate.setDisplayZone(DemoData.timeZone); // leaveDemo reloads the page, which resets it
     crmFullState = newCrmState(null, CRM_FULL_LIMIT);
     crmTabState = newCrmState(null, CRM_TAB_LIMIT);
     deliverabilityData = null;

@@ -141,3 +141,11 @@ describe('demo data', () => {
     expect(data('/api/stats/overview?days=7').totals.invitations).toBe(dec.counts.sent);
   });
 });
+
+describe('sample business time zone', () => {
+  it('is a New York business, so demos read the same on any computer', () => {
+    expect(demo.timeZone).toBe('America/New_York');
+    const camps = demo.respond('GET', '/api/campaigns', Date.now()) as { data: { campaigns: Array<{ event?: { timeZone?: string } }> } };
+    for (const c of camps.data.campaigns) if (c.event) expect(c.event.timeZone).toBe('America/New_York');
+  });
+});

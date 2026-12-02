@@ -17,9 +17,17 @@
     return isNaN(t) ? null : t;
   }
 
-  /** The browser's IANA zone, or the one passed in (tests pass one so results do not depend on the machine). */
+  /**
+   * Zone the panel shows times in, when set (the sample business is in New York, so a demo reads
+   * the same on any computer). Otherwise the browser's own zone.
+   */
+  var displayZone = null;
+  function setDisplayZone(zone) { displayZone = zone || null; }
+
+  /** The zone passed in (tests pass one so results do not depend on the machine), the display zone, or the browser's. */
   function zoneOf(opts) {
     if (opts && opts.timeZone) return opts.timeZone;
+    if (displayZone) return displayZone;
     try {
       return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     } catch (e) {
@@ -129,6 +137,8 @@
     formatTime: formatTime,
     formatRange: formatRange,
     zoneName: zoneName,
-    currentZoneName: currentZoneName
+    currentZoneName: currentZoneName,
+    currentZone: function () { return zoneOf(); },
+    setDisplayZone: setDisplayZone
   };
 });
