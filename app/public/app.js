@@ -5455,6 +5455,17 @@
     loadCatalog();
     load();
     showView(linkedView() || homeView());
+    // /?walkthrough=1 (e.g. in an onboarding email) opens the narrated walkthrough, paused on the
+    // first line: browsers only allow sound after the viewer presses something, so they press Play.
+    try {
+      var walkParams = new URLSearchParams(window.location.search);
+      if (walkParams.has('walkthrough')) {
+        walkParams.delete('walkthrough');
+        var rest = walkParams.toString();
+        history.replaceState(null, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash);
+        setTimeout(function () { startWalkthrough({ paused: true }); }, 400);
+      }
+    } catch (e) { /* old browser: no deep link */ }
     if (authState.enabled && authState.authenticated && !authState.workspace) openWorkspaceCreate();
   }
 
@@ -6435,6 +6446,12 @@
   wireWorkspaceDelete();
 
   document.getElementById('accountBtn').addEventListener('click', function (e) {
+    e.stopPropagation();
+    toggleMenu(this);
+  });
+
+  // The ? button had no handler, so its menu (tour, walkthrough, How it works) never opened.
+  document.querySelector('#helpWrap [data-menu-btn]').addEventListener('click', function (e) {
     e.stopPropagation();
     toggleMenu(this);
   });
@@ -10710,6 +10727,40 @@
   $('#helpHowItWorks').addEventListener('click', openHowItWorks);
   $('#howItWorksTour').addEventListener('click', function () { closeModal('howItWorks'); tourStart(true); });
   $('#emptyTourCta').addEventListener('click', function () { tourStart(true); });
+
+  /* ---- Audio walkthrough (walkthroughPlayer.js) ----
+   * Narrated version of the tour: the voice-over cues drive the screen, and each recording's end
+   * moves it on. Recordings live in public/walkthrough/audio/<cue id>.mp3. */
+  var walkthrough = WalkthroughPlayer.create({
+    cuesUrl: '/static/walkthrough/cues.json',
+    audioBase: '/static/walkthrough/audio/',
+    manifestUrl: '/static/walkthrough/audio/manifest.json',
+    showView: showView,
+    openModal: openModal,
+    openModalIds: function () { return openStack.slice(); },
+    closeMenus: closeAllMenus,
+    closeAllModals: function () {
+      // The pre-send summary is a confirm dialog: answer it with Cancel so nothing is sent.
+      var cancel = document.getElementById('confirmCancel');
+      if (cancel && openStack.indexOf('confirmBackdrop') !== -1) cancel.click();
+      openStack.slice().reverse().forEach(function (id) { closeModal(id); });
+    },
+    canSeeView: function (view) {
+      var link = document.querySelector('.rail__link[data-view="' + view + '"]');
+      return !!link && !link.hidden;
+    },
+    beforeStart: function () { tourStop(); closeAllMenus(); },
+    afterStop: function () { showView(homeView()); }
+  });
+
+  function startWalkthrough(opts) {
+    walkthrough.start(opts).catch(function (err) {
+      toast('The walkthrough could not start: ' + err.message, 'error');
+    });
+  }
+
+  $('#walkStart').addEventListener('click', function () { closeAllMenus(); startWalkthrough(); });
+  $('#howItWorksWalk').addEventListener('click', function () { closeModal('howItWorks'); startWalkthrough(); });
 
   /* ---- Cross-campaign statistics ---- */
   var statsDays = 30;

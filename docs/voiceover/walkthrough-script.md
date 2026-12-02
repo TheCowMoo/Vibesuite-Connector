@@ -7,7 +7,7 @@ _Generated from `cues.json` by `build-script.mjs`. Edit the JSON, not this file.
 ## Recording notes
 
 - **To paste into ElevenLabs, use the files in `elevenlabs/`**, not this page: they contain only the words to speak.
-- **One audio file per cue**, named exactly as the cue ID: `00-01-welcome.mp3`. The ID is how the walkthrough plays each line at the right moment.
+- **One audio file per cue**, named exactly as the cue ID (`00-01-welcome.mp3`), saved in `app/public/walkthrough/audio/`. The player in the panel (Help → Watch the walkthrough) plays each file and moves on when it ends, so no timing is needed. Run this script again afterwards: it reports which cues still have no recording.
 - **Pace:** warm and relaxed, about 150 words a minute. Timings are estimates; the walkthrough waits for each file to finish.
 - **Silence:** about 0.3 s at the start and end of each file, no long pauses inside a cue.
 - **Say button and menu names exactly as written.** They match the labels the viewer sees highlighted ("Begin sending", "Send in rounds").

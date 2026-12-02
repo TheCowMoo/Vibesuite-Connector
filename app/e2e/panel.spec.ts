@@ -202,3 +202,42 @@ test.describe('clients (not platform staff)', () => {
     await expect(page.locator('#campaignsList')).toContainText('Your account can run 2 active campaigns on your plan.');
   });
 });
+
+test.describe('help and the narrated walkthrough', () => {
+  test('the ? button opens the help menu', async ({ page }) => {
+    await mockApi(page, 'owner');
+    await page.goto('/');
+    await page.locator('#helpWrap [data-menu-btn]').click();
+    await expect(page.locator('#walkStart')).toBeVisible();
+    await expect(page.locator('#tourStart')).toBeVisible();
+  });
+
+  test('plays cue by cue with captions, and never sends anything', async ({ page }) => {
+    const calls = await mockApi(page, 'owner', {
+      'GET /api/campaigns': { campaigns: [draftCampaign()] },
+      'GET /api/campaigns/camp1/plan': { total: 120, dailyCapacity: 60, finishDate: '2026-12-02', shortfall: 0, byDeadline: null },
+    });
+    await page.goto('/');
+    await page.locator('#helpWrap [data-menu-btn]').click();
+    await page.locator('#walkStart').click();
+
+    await expect(page.locator('.walk__caption')).toContainText('Welcome to Vibesuite Connect');
+    await expect(page.locator('.walk__count')).toHaveText(/^1 \/ \d+$/);
+
+    // No recordings in this test: each cue waits its reading time, so step with Next.
+    for (let i = 0; i < 5; i++) await page.locator('[data-walk="next"]').click();
+    await expect(page.locator('.walk__count')).toHaveText(/^6 \/ /);
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.walk')).toHaveCount(0);
+    expect(calls.filter((c) => c.method !== 'GET' && !c.path.endsWith('preview'))).toEqual([]);
+  });
+
+  test('a /?walkthrough=1 link opens it paused on the first line', async ({ page }) => {
+    await mockApi(page, 'owner');
+    await page.goto('/?walkthrough=1');
+    await expect(page.locator('.walk__caption')).toContainText('Welcome to Vibesuite Connect');
+    await expect(page.locator('[data-walk="play"]')).toHaveAttribute('aria-label', 'Play');
+    await expect(page).toHaveURL(/\/$/);
+  });
+});

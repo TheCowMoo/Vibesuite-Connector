@@ -12,3 +12,6 @@ nginx/www/
 # Playwright
 app/e2e/test-results/
 app/e2e/playwright-report/
+
+# Raw voice-over downloads; the copies the panel uses live in app/public/walkthrough/audio/
+audio walkthrough/

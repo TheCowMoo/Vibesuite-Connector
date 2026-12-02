@@ -48,7 +48,7 @@ const head = [
   '## Recording notes',
   '',
   '- **To paste into ElevenLabs, use the files in `elevenlabs/`**, not this page: they contain only the words to speak.',
-  `- **One audio file per cue**, named exactly as the cue ID: \`00-01-welcome.mp3\`. The ID is how the walkthrough plays each line at the right moment.`,
+  `- **One audio file per cue**, named exactly as the cue ID (\`00-01-welcome.mp3\`), saved in \`app/public/walkthrough/audio/\`. The player in the panel (Help → Watch the walkthrough) plays each file and moves on when it ends, so no timing is needed. Run this script again afterwards: it reports which cues still have no recording.`,
   `- **Pace:** warm and relaxed, about ${wpm} words a minute. Timings are estimates; the walkthrough waits for each file to finish.`,
   '- **Silence:** about 0.3 s at the start and end of each file, no long pauses inside a cue.',
   '- **Say button and menu names exactly as written.** They match the labels the viewer sees highlighted ("Begin sending", "Send in rounds").',
@@ -89,3 +89,29 @@ for (const ch of data.chapters) {
   for (const c of ch.cues) fs.writeFileSync(path.join(out, 'by-cue', `${c.id}.txt`), speak(c.text) + '\n');
 }
 console.log(`elevenlabs/: ${data.chapters.length} chapter files (longest ${longest} chars), ${count} cue files`);
+
+/* ---- The panel's walkthrough player reads its own copy of the cues ----
+ * Served at /static/walkthrough/cues.json; recordings go in app/public/walkthrough/audio/<id>.mp3. */
+const ids = new Set();
+for (const ch of data.chapters) for (const c of ch.cues) {
+  if (ids.has(c.id)) throw new Error(`duplicate cue id ${c.id}`);
+  ids.add(c.id);
+}
+const panelDir = path.resolve(here, '..', '..', 'app', 'public', 'walkthrough');
+fs.mkdirSync(path.join(panelDir, 'audio'), { recursive: true });
+const panelCues = {
+  title: data.title,
+  version: data.version,
+  wordsPerMinute: wpm,
+  chapters: data.chapters.map((ch) => ({
+    id: ch.id,
+    title: ch.title,
+    cues: ch.cues.map(({ id, view, target, action, text }) => ({ id, view, target, action, text })),
+  })),
+};
+fs.writeFileSync(path.join(panelDir, 'cues.json'), JSON.stringify(panelCues, null, 2) + '\n');
+const recorded = fs.readdirSync(path.join(panelDir, 'audio')).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4));
+const missing = [...ids].filter((id) => !recorded.includes(id));
+const stray = recorded.filter((id) => !ids.has(id));
+console.log(`app/public/walkthrough/cues.json written · audio recorded for ${ids.size - missing.length}/${ids.size} cues`);
+if (stray.length) console.log(`  audio files with no matching cue (check the names): ${stray.join(', ')}`);

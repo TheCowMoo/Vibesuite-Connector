@@ -1524,6 +1524,33 @@ a `'right'` stop to `'bottom'` below 900px, where the rail lies flat. Stops that
 `adminOnly: true` and are filtered out for members, matching the rail gating. A stop whose target is
 missing or zero-sized (closed group, empty panel) is skipped rather than floating a tooltip at nothing.
 
+**The narrated walkthrough** (Help → *Watch the walkthrough (with sound)*, or a `/?walkthrough=1`
+link) is the voice-over version, driven by `public/walkthroughPlayer.js`:
+
+- **Script:** `docs/voiceover/cues.json` is the source. `node docs/voiceover/build-script.mjs` writes
+  the narrator's script, the ElevenLabs paste files, and the panel's copy at
+  `public/walkthrough/cues.json`.
+- **Recordings:** either one file per chapter in `public/walkthrough/audio/chapters/NN-*.mp3`, or
+  one file per cue as `<cue id>.mp3` (a cue file wins).
+- **Alignment:** `node docs/voiceover/align-audio.mjs` decodes chapter files in headless Chrome
+  (no ffmpeg needed). It splits them at the pauses whose segment lengths best match each line's text
+  (`alignCore.mjs`; ElevenLabs often ignores `<break>`, so between-line pauses can be as short as
+  sentence pauses), and writes `audio/manifest.json` with `{ file, start, end }` per cue. The player
+  slices the chapter file at those times, checking the end every frame.
+- **Audio:** for each cue the player
+  switches tab and performs the cue's action (`navigate`, `spotlight`, `open-menu`, `open-modal:<id>`
+  through the real opener button, `click[:selector]`). It then waits for the target, spotlights it
+  and plays the file. The file's `ended` event moves it on, so audio and screen can't drift.
+- **Before recordings exist:** a missing file falls back to a caption shown for the estimated
+  reading time.
+- **Role filtering:** cues for tabs the person cannot open are skipped, so a viewer gets the shorter
+  results-only version.
+- **Never changes data:** it only opens things. `safeToClick()` refuses send, save, delete and
+  dispatch selectors, and the pre-send summary it opens is answered with Cancel by `closeAllModals`.
+- **Controls:** Play/Pause (Space), Previous/Next (arrow keys), Captions, and Close (Esc).
+- **Tests:** `tests/unit/walkthrough.test.ts` checks that the panel copy matches the source, that
+  every cue's tab, element ids and dialog exist, and that no cue clicks anything unsafe.
+
 `tests/unit/tour.test.ts` reads the shipped `app.js` and `index.html` and asserts that every tour
 target exists in the markup, every tab exists, and every `help` index is real — which is what
 catches a stop pointing at an element that a later rename removed.
