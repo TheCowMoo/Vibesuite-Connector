@@ -1,0 +1,111 @@
+{
+  "title": "Vibesuite Connect — platform overview",
+  "version": 4,
+  "wordsPerMinute": 150,
+  "chapters": [
+    {
+      "id": "ov",
+      "title": "Platform overview",
+      "cues": [
+        {
+          "id": "ov-01-what",
+          "view": "campaigns",
+          "target": "body",
+          "action": "show",
+          "text": "Vibesuite Connect helps you fill your events. It sends invitations straight to your contacts' calendars, from your own Google account. When people answer Yes, Maybe or No, Vibesuite saves their answer for you. And after the event, it tells you who actually showed up."
+        },
+        {
+          "id": "ov-02-google",
+          "view": "connections",
+          "target": "[data-view=\"connections\"]",
+          "action": "navigate",
+          "text": "First, connect your Google account. That's where your invitations come from, so people see your name, not a stranger's."
+        },
+        {
+          "id": "ov-03-vibesuite",
+          "view": "connections",
+          "target": "[data-action=\"automations\"]",
+          "action": "spotlight",
+          "text": "This is where Vibesuite comes in. The moment someone answers, they're added to your contacts, tagged with their answer, like Said yes or Maybe, and dropped straight into an automation. A confirmation email, a reminder before the event, or a friendly nudge for anyone still deciding. All of it happens on its own."
+        },
+        {
+          "id": "ov-04-lists",
+          "view": "lists",
+          "target": "[data-view=\"lists\"]",
+          "action": "navigate",
+          "text": "Next, add the people you want to invite. Just upload your spreadsheet of contacts."
+        },
+        {
+          "id": "ov-05-limits",
+          "view": "senders",
+          "target": "[data-view=\"senders\"]",
+          "action": "navigate",
+          "text": "Then choose how many invitations go out each day, and at what times. Sending a few at a time keeps your invitations out of spam."
+        },
+        {
+          "id": "ov-06-campaigns",
+          "view": "campaigns",
+          "target": "[data-view=\"campaigns\"]",
+          "action": "navigate",
+          "text": "A campaign is one event, and the people you're inviting to it. Write your invitation, pick your contacts, and press Begin sending. You always see a summary first, so nothing goes out by surprise."
+        },
+        {
+          "id": "ov-07-progress",
+          "view": "campaigns",
+          "target": "#campaignsList .conn",
+          "action": "spotlight",
+          "text": "From here, you can watch your invitations go out, and pause at any time."
+        },
+        {
+          "id": "ov-08-invites",
+          "view": "invites",
+          "target": "[data-view=\"invites\"]",
+          "action": "navigate",
+          "text": "Just need to invite a few people quickly? Invitations sends one straight away."
+        },
+        {
+          "id": "ov-09-calls",
+          "view": "attendance",
+          "target": "[data-view=\"attendance\"]",
+          "action": "navigate",
+          "text": "After your event, Calls checks your Zoom meeting to see who joined. One click sends the results to Vibesuite. Everyone is tagged as attended or missed it, and each group gets its own follow-up: a replay for the people who missed it, and a special offer for the people who came."
+        },
+        {
+          "id": "ov-10-contacts",
+          "view": "campaign-crm",
+          "target": "[data-view=\"campaign-crm\"]",
+          "action": "navigate",
+          "text": "Campaign contacts shows everyone you invited and how they answered, so you know exactly who to call or email next."
+        },
+        {
+          "id": "ov-11-stats",
+          "view": "stats",
+          "target": "[data-view=\"stats\"]",
+          "action": "navigate",
+          "text": "Statistics shows how you're doing: how many people you invited, how many said yes, and how many came."
+        },
+        {
+          "id": "ov-12-assistant",
+          "view": "advisor",
+          "target": "[data-view=\"advisor\"]",
+          "action": "navigate",
+          "text": "Want a second opinion? The Assistant looks over your setup and suggests simple ways to get better results."
+        },
+        {
+          "id": "ov-13-team",
+          "view": "team",
+          "target": "[data-view=\"team\"]",
+          "action": "navigate",
+          "text": "You can also bring in your team, and choose who can make changes, and who can only look."
+        },
+        {
+          "id": "ov-14-close",
+          "view": "campaigns",
+          "target": "body",
+          "action": "show",
+          "text": "And that's Vibesuite Connect. Send your invitations, see who came, and let Vibesuite take care of the follow-up."
+        }
+      ]
+    }
+  ]
+}

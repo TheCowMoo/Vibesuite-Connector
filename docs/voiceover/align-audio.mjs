@@ -1,6 +1,7 @@
 // Lines up chapter recordings with their cues and writes the player's audio manifest.
 //
-//   node docs/voiceover/align-audio.mjs
+//   node docs/voiceover/align-audio.mjs            (client walkthrough)
+//   node docs/voiceover/align-audio.mjs overview   (admin overview: app/public/walkthrough/overview/audio/)
 //
 // Recordings live in app/public/walkthrough/audio/:
 //   - one file per cue:      <cue id>.mp3            (e.g. 05-15-summary.mp3) — used as is;
@@ -19,9 +20,11 @@ import { fileURLToPath } from 'node:url';
 import { alignToTexts } from './alignCore.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const audioDir = path.resolve(here, '..', '..', 'app', 'public', 'walkthrough', 'audio');
+const set = process.argv[2] || '';
+if (set && !/^[a-z0-9-]+$/.test(set)) throw new Error(`unknown walkthrough "${set}"`);
+const audioDir = path.resolve(here, '..', '..', 'app', 'public', 'walkthrough', set, 'audio');
 const chapterDir = path.join(audioDir, 'chapters');
-const data = JSON.parse(fs.readFileSync(path.join(here, 'cues.json'), 'utf8'));
+const data = JSON.parse(fs.readFileSync(path.join(set ? path.join(here, set) : here, 'cues.json'), 'utf8'));
 const WINDOW = 0.02; // 20 ms loudness windows
 
 const CHROME_CANDIDATES = [

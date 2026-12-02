@@ -10780,7 +10780,7 @@
   }
 
   function offerWelcome() {
-    if (!authState.showWelcome || demoMode.on || walkthrough.isOpen()) return;
+    if (!authState.showWelcome || demoMode.on || walkthroughOpen()) return;
     // Length for this person's version (viewers skip the setup tabs), and whether it will use sample data.
     fetch('/static/walkthrough/cues.json', { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
@@ -10805,43 +10805,54 @@
   });
   document.getElementById('welcomeClose').addEventListener('click', function () { answerWelcome(); });
 
-  /* ---- Audio walkthrough (walkthroughPlayer.js) ----
-   * Narrated version of the tour: the voice-over cues drive the screen, and each recording's end
-   * moves it on. Recordings live in public/walkthrough/audio/<cue id>.mp3. */
-  var walkthrough = WalkthroughPlayer.create({
-    cuesUrl: '/static/walkthrough/cues.json',
-    audioBase: '/static/walkthrough/audio/',
-    manifestUrl: '/static/walkthrough/audio/manifest.json',
-    showView: showView,
-    openModal: openModal,
-    openModalIds: function () { return openStack.slice(); },
-    closeMenus: closeAllMenus,
-    closeAllModals: function () {
-      // The pre-send summary is a confirm dialog: answer it with Cancel so nothing is sent.
-      var cancel = document.getElementById('confirmCancel');
-      if (cancel && openStack.indexOf('confirmBackdrop') !== -1) cancel.click();
-      openStack.slice().reverse().forEach(function (id) { closeModal(id); });
-    },
-    canSeeView: canSeeView,
-    beforeStart: function () { tourStop(); closeAllMenus(); },
-    afterStop: function () {
-      // Sample data switched on just for the walkthrough goes away with it.
-      if (demoMode.on && demoMode.fromWalkthrough) { leaveDemo(); return; }
-      showView(homeView());
-    }
-  });
+  /* ---- Audio walkthroughs (walkthroughPlayer.js) ----
+   * Narrated versions of the tour: the voice-over cues drive the screen, and each recording's end
+   * moves it on. The full client walkthrough lives in public/walkthrough/, the short admin overview
+   * in public/walkthrough/overview/ (scripts: docs/voiceover/). */
+  function makeWalkthrough(base) {
+    return WalkthroughPlayer.create({
+      cuesUrl: base + 'cues.json',
+      audioBase: base + 'audio/',
+      manifestUrl: base + 'audio/manifest.json',
+      showView: showView,
+      openModal: openModal,
+      openModalIds: function () { return openStack.slice(); },
+      closeMenus: closeAllMenus,
+      closeAllModals: function () {
+        // The pre-send summary is a confirm dialog: answer it with Cancel so nothing is sent.
+        var cancel = document.getElementById('confirmCancel');
+        if (cancel && openStack.indexOf('confirmBackdrop') !== -1) cancel.click();
+        openStack.slice().reverse().forEach(function (id) { closeModal(id); });
+      },
+      canSeeView: canSeeView,
+      beforeStart: function () { tourStop(); closeAllMenus(); },
+      afterStop: function () {
+        // Sample data switched on just for the walkthrough goes away with it.
+        if (demoMode.on && demoMode.fromWalkthrough) { leaveDemo(); return; }
+        showView(homeView());
+      }
+    });
+  }
+  var walkthrough = makeWalkthrough('/static/walkthrough/');
+  var overviewWalk = makeWalkthrough('/static/walkthrough/overview/');
+
+  function walkthroughOpen() {
+    return walkthrough.isOpen() || overviewWalk.isOpen();
+  }
 
   /**
    * An account with no campaigns yet would walk through empty pages, so the walkthrough brings in
    * the sample business for its duration. Accounts with their own data see their own data.
    */
-  function startWalkthrough(opts) {
+  function startWalkthrough(opts, player) {
+    player = player || walkthrough;
+    if (walkthroughOpen()) return; // the open one blocks the page, so this is only a double click
     var ready = demoMode.on
       ? Promise.resolve()
       : api('/api/campaigns')
         .then(function (d) { if (!(d.campaigns || []).length) enterDemo({ fromWalkthrough: true }); })
         .catch(function () { /* can't tell: walk through whatever is there */ });
-    ready.then(function () { return walkthrough.start(opts); }).catch(function (err) {
+    ready.then(function () { return player.start(opts); }).catch(function (err) {
       toast('The walkthrough could not start: ' + err.message, 'error');
     });
   }
@@ -10858,6 +10869,7 @@
     document.getElementById('demoLeave').addEventListener('click', function () {
       demoMode.fromWalkthrough = false; // leave once, below, not again from the walkthrough's stop
       if (walkthrough.isOpen()) walkthrough.stop();
+      if (overviewWalk.isOpen()) overviewWalk.stop();
       leaveDemo();
     });
   }
@@ -10883,6 +10895,8 @@
   }
 
   $('#walkStart').addEventListener('click', function () { closeAllMenus(); startWalkthrough(); });
+  // The two-minute overview is for owners and admins (the menu item is marked data-admin).
+  $('#overviewStart').addEventListener('click', function () { closeAllMenus(); startWalkthrough(null, overviewWalk); });
   $('#howItWorksWalk').addEventListener('click', function () { closeModal('howItWorks'); startWalkthrough(); });
 
   /* ---- Cross-campaign statistics ---- */

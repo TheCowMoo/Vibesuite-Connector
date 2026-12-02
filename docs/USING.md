@@ -55,6 +55,18 @@ asked once, not on every device. They can always watch it later from the **?** a
 
 People who already had an account before this was added see it once, the next time they sign in.
 
+## Platform overview (owners and admins)
+
+Owners and admins also get **?** → **Platform overview**: a two-minute narrated run through what
+the platform does and how the pieces fit together, handy for explaining it to someone quickly.
+Members and viewers don't see it. Like the walkthrough, it uses sample data on an empty account.
+
+Its script is `docs/voiceover/overview/cues.json`. After editing, run
+`node docs/voiceover/build-script.mjs overview`; the text to paste into ElevenLabs is
+`docs/voiceover/overview/elevenlabs/by-chapter/ov-platform-overview.txt`. Save the recording as
+`app/public/walkthrough/overview/audio/chapters/ov-platform-overview.mp3` and run
+`node docs/voiceover/align-audio.mjs overview`.
+
 ## Demos and sample data
 
 To show the panel to someone before an account has any data, open it with **`/?demo=1`** at the end

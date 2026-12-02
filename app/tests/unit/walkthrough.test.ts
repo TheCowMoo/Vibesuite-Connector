@@ -82,3 +82,43 @@ describe('walkthrough script', () => {
     }
   });
 });
+
+describe('platform overview (admin walkthrough)', () => {
+  const overviewSource = JSON.parse(readFileSync(join(root, '..', 'docs', 'voiceover', 'overview', 'cues.json'), 'utf8'));
+  const overviewPanel = JSON.parse(readFileSync(join(root, 'public', 'walkthrough', 'overview', 'cues.json'), 'utf8'));
+  const cues = overviewSource.chapters.flatMap((ch: { cues: Array<Record<string, string>> }) => ch.cues);
+  const appJs = readFileSync(join(root, 'public', 'app.js'), 'utf8');
+
+  it('the panel copy matches docs/voiceover/overview/cues.json (run build-script.mjs overview)', () => {
+    const strip = (d: typeof overviewSource) =>
+      d.chapters.map((ch: { id: string; title: string; cues: Array<Record<string, string>> }) => ({
+        id: ch.id,
+        title: ch.title,
+        cues: ch.cues.map(({ id, view, target, action, text }) => ({ id, view, target, action, text })),
+      }));
+    expect(strip(overviewPanel)).toEqual(strip(overviewSource));
+  });
+
+  it('stays short and points at real tabs and elements', () => {
+    const words = cues.reduce((n: number, c: Record<string, string>) => n + c.text.trim().split(/\s+/).length, 0);
+    expect(words / 150).toBeLessThan(3); // minutes
+    const mainIds = new Set(allCues.map((c: Record<string, string>) => c.id));
+    for (const c of cues) {
+      expect(mainIds.has(c.id), `${c.id} clashes with the client walkthrough`).toBe(false);
+      expect(indexHtml.includes(`id="view-${c.view}"`), `${c.id}: no tab ${c.view}`).toBe(true);
+      for (const m of String(c.target).matchAll(/#([A-Za-z][\w-]*)/g)) {
+        expect(indexHtml.includes(`id="${m[1]}"`), `${c.id}: #${m[1]} is not in index.html`).toBe(true);
+      }
+      for (const m of String(c.target).matchAll(/data-view="([\w-]+)"/g)) {
+        expect(indexHtml.includes(`data-view="${m[1]}"`), `${c.id}: no menu link ${m[1]}`).toBe(true);
+      }
+      const act = parseAction(c.action);
+      if (act.type === 'click') expect(safeToClick(act.arg || c.target), `${c.id}: unsafe click`).toBe(true);
+    }
+  });
+
+  it('is offered only to owners and admins', () => {
+    expect(indexHtml).toMatch(/<button[^>]*id="overviewStart"[^>]*data-admin[^>]*hidden/);
+    expect(appJs).toContain("makeWalkthrough('/static/walkthrough/overview/')");
+  });
+});

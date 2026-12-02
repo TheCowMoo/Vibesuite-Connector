@@ -1,0 +1,75 @@
+{
+  "generated": "2026-12-02T16:34:08.691Z",
+  "cues": {
+    "ov-01-what": {
+      "file": "chapters/ov-platform-overview.mp3",
+      "start": 0,
+      "end": 18.84
+    },
+    "ov-02-google": {
+      "file": "chapters/ov-platform-overview.mp3",
+      "start": 19.44,
+      "end": 26.82
+    },
+    "ov-03-vibesuite": {
+      "file": "chapters/ov-platform-overview.mp3",
+      "start": 27.1,
+      "end": 50.32
+    },
+    "ov-04-lists": {
+      "file": "chapters/ov-platform-overview.mp3",
+      "start": 50.8,
+      "end": 56.36
+    },
+    "ov-05-limits": {
+      "file": "chapters/ov-platform-overview.mp3",
+      "start": 56.58,
+      "end": 66.32
+    },
+    "ov-06-campaigns": {
+      "file": "chapters/ov-platform-overview.mp3",
+      "start": 66.64,
+      "end": 81.44
+    },
+    "ov-07-progress": {
+      "file": "chapters/ov-platform-overview.mp3",
+      "start": 81.74,
+      "end": 87.22
+    },
+    "ov-08-invites": {
+      "file": "chapters/ov-platform-overview.mp3",
+      "start": 87.52,
+      "end": 92.98
+    },
+    "ov-09-calls": {
+      "file": "chapters/ov-platform-overview.mp3",
+      "start": 93.5,
+      "end": 114.44
+    },
+    "ov-10-contacts": {
+      "file": "chapters/ov-platform-overview.mp3",
+      "start": 114.88,
+      "end": 123.9
+    },
+    "ov-11-stats": {
+      "file": "chapters/ov-platform-overview.mp3",
+      "start": 124.18,
+      "end": 132.12
+    },
+    "ov-12-assistant": {
+      "file": "chapters/ov-platform-overview.mp3",
+      "start": 132.44,
+      "end": 139.7
+    },
+    "ov-13-team": {
+      "file": "chapters/ov-platform-overview.mp3",
+      "start": 139.96,
+      "end": 146.56
+    },
+    "ov-14-close": {
+      "file": "chapters/ov-platform-overview.mp3",
+      "start": 146.86,
+      "end": 155.74
+    }
+  }
+}

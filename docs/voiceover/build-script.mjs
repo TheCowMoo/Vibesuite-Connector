@@ -1,11 +1,17 @@
 // Builds the narrator's script and the ElevenLabs paste files from cues.json (the source of truth).
-// Usage: node docs/voiceover/build-script.mjs
+// Usage: node docs/voiceover/build-script.mjs            (client walkthrough, docs/voiceover/cues.json)
+//        node docs/voiceover/build-script.mjs overview   (admin overview, docs/voiceover/overview/cues.json)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const data = JSON.parse(fs.readFileSync(path.join(here, 'cues.json'), 'utf8'));
+const set = process.argv[2] || '';
+if (set && !/^[a-z0-9-]+$/.test(set)) throw new Error(`unknown walkthrough "${set}"`);
+const srcDir = set ? path.join(here, set) : here;
+const data = JSON.parse(fs.readFileSync(path.join(srcDir, 'cues.json'), 'utf8'));
+const audioRel = `app/public/walkthrough/${set ? set + '/' : ''}audio/`;
+const where = data.where || 'Help → Watch the walkthrough';
 const wpm = data.wordsPerMinute || 150;
 
 const words = (t) => t.trim().split(/\s+/).length;
@@ -16,7 +22,7 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const BANNED = [/GoHighLevel/i, /\bGHL\b/, /workspace/i, /agency/i];
 for (const ch of data.chapters) {
   for (const c of ch.cues) {
-    const hit = BANNED.find((re) => re.test(c.text));
+    const hit = BANNED.find((re) => re.test(c.text) || re.test(c.voice || ''));
     if (hit) throw new Error(`${c.id} contains ${hit}: client narration must not mention it`);
   }
 }
@@ -48,9 +54,10 @@ const head = [
   '## Recording notes',
   '',
   '- **To paste into ElevenLabs, use the files in `elevenlabs/`**, not this page: they contain only the words to speak.',
-  `- **One audio file per cue**, named exactly as the cue ID (\`00-01-welcome.mp3\`), saved in \`app/public/walkthrough/audio/\`. The player in the panel (Help → Watch the walkthrough) plays each file and moves on when it ends, so no timing is needed. Run this script again afterwards: it reports which cues still have no recording.`,
+  `- **One audio file per cue**, named exactly as the cue ID (\`${data.chapters[0].cues[0].id}.mp3\`), saved in \`${audioRel}\`. The player in the panel (${where}) plays each file and moves on when it ends, so no timing is needed. Run this script again afterwards: it reports which cues still have no recording.`,
   `- **Pace:** warm and relaxed, about ${wpm} words a minute. Timings are estimates; the walkthrough waits for each file to finish.`,
   '- **Silence:** about 0.3 s at the start and end of each file, no long pauses inside a cue.',
+  ...(data.elevenlabs && data.elevenlabs.model ? [`- **ElevenLabs model: ${data.elevenlabs.model}.** ${data.elevenlabs.note || ''}`] : []),
   '- **Say button and menu names exactly as written.** They match the labels the viewer sees highlighted ("Begin sending", "Send in rounds").',
   '- **Names:** "Vibesuite Connect" is this tool; "Vibesuite" on its own is the client\'s CRM. Vibesuite = "VIBE-sweet".',
   '- **Pronunciation:** DKIM = "D-kim", DMARC = "D-mark", SPF = "S-P-F", CSV = "C-S-V". The ElevenLabs files already spell these out.',
@@ -59,7 +66,7 @@ const head = [
   '',
 ];
 
-fs.writeFileSync(path.join(here, 'walkthrough-script.md'), head.concat(body).join('\n'));
+fs.writeFileSync(path.join(srcDir, 'walkthrough-script.md'), head.concat(body).join('\n'));
 console.log(`walkthrough-script.md: ${count} cues, ~${clock(total)}`);
 
 /* ---- ElevenLabs: narration only, ready to paste ----
@@ -73,9 +80,13 @@ const SAY = [
   [/\bA\/B\b/g, 'A-B'],
 ];
 const speak = (t) => SAY.reduce((s, [re, out]) => s.replace(re, out), t);
-const BREAK = '\n\n<break time="1.2s" />\n\n';
+// Eleven v3/v4 ignore SSML <break>: there a blank line between paragraphs gives the pause.
+const v4 = /^v[34]$/.test((data.elevenlabs && data.elevenlabs.model) || '');
+const BREAK = v4 ? '\n\n' : '\n\n<break time="1.2s" />\n\n';
+// What is spoken: the cue's "voice" (delivery tags, ellipses) if it has one, otherwise its caption.
+const spoken = (c) => speak(c.voice || c.text);
 
-const out = path.join(here, 'elevenlabs');
+const out = path.join(srcDir, 'elevenlabs');
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, 'by-chapter'), { recursive: true });
 fs.mkdirSync(path.join(out, 'by-cue'), { recursive: true });
@@ -83,10 +94,10 @@ fs.mkdirSync(path.join(out, 'by-cue'), { recursive: true });
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 let longest = 0;
 for (const ch of data.chapters) {
-  const text = ch.cues.map((c) => speak(c.text)).join(BREAK) + '\n';
+  const text = ch.cues.map(spoken).join(BREAK) + '\n';
   longest = Math.max(longest, text.length);
   fs.writeFileSync(path.join(out, 'by-chapter', `${ch.id}-${slug(ch.title)}.txt`), text);
-  for (const c of ch.cues) fs.writeFileSync(path.join(out, 'by-cue', `${c.id}.txt`), speak(c.text) + '\n');
+  for (const c of ch.cues) fs.writeFileSync(path.join(out, 'by-cue', `${c.id}.txt`), spoken(c) + '\n');
 }
 console.log(`elevenlabs/: ${data.chapters.length} chapter files (longest ${longest} chars), ${count} cue files`);
 
@@ -97,7 +108,7 @@ for (const ch of data.chapters) for (const c of ch.cues) {
   if (ids.has(c.id)) throw new Error(`duplicate cue id ${c.id}`);
   ids.add(c.id);
 }
-const panelDir = path.resolve(here, '..', '..', 'app', 'public', 'walkthrough');
+const panelDir = path.resolve(here, '..', '..', 'app', 'public', 'walkthrough', set);
 fs.mkdirSync(path.join(panelDir, 'audio'), { recursive: true });
 const panelCues = {
   title: data.title,
