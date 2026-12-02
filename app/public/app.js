@@ -5502,16 +5502,16 @@
 
   function applyWorkspaceBranding(workspace) {
     var branding = (workspace && workspace.branding) || {};
-    var logo = branding.logoUrl || '/static/logo.png';
+    // The navy top bar needs the white wordmark; the white sign-in card uses the colour one.
     var alt = workspace ? workspace.name : 'Vibesuite Connect';
     var image = document.querySelector('.brand__logo');
     if (image) {
-      image.src = logo;
+      image.src = branding.logoUrl || '/static/logo-light.png';
       image.alt = alt;
     }
     var authLogo = document.querySelector('.auth-logo');
     if (authLogo) {
-      authLogo.src = logo;
+      authLogo.src = branding.logoUrl || '/static/logo.png';
       authLogo.alt = alt;
     }
     document.title = workspace ? workspace.name + ' — Vibesuite Connect' : 'Vibesuite Connect';

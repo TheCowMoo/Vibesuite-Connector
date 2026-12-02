@@ -1,6 +1,6 @@
 # Deployment Guide
 
-> Complete first-deploy, SSL, update, and troubleshooting playbook for the Vibesuite Connector stack.
+> Complete first-deploy, SSL, update, and troubleshooting playbook for the Vibesuite Connect stack.
 > For design decisions and the Redis key map see [`architecture.md`](architecture.md); for day-to-day
 > operations see [`runbook.md`](runbook.md).
 
