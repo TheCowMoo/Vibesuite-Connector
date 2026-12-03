@@ -1,25 +1,25 @@
-[warm, friendly voice] Vibesuite Connect helps you fill your events. It sends invitations straight to your contacts' calendars... from your own Google account. When people answer Yes, Maybe, or No, Vibesuite saves their answer for you. And after the event? It tells you who ACTUALLY showed up.
+[warm, friendly voice] Vibesuite Connect helps you fill your events... online, or in person. A webinar. An open house. A workshop, a grand opening, a client appreciation night. It sends invitations straight to your contacts' calendars... from your own Google account. And when people answer Yes, Maybe, or No, Vibesuite saves their answer for you.
 
 First, connect your Google account. That's where your invitations come from, so people see your name, not a stranger's.
 
-[enthusiastic] This is where Vibesuite comes in. The moment someone answers... they're added to your contacts, tagged with their answer, like "Said yes" or "Maybe", and dropped straight into an automation. A confirmation email. A reminder before the event. A friendly nudge for anyone still deciding. All of it... happens on its own.
+[enthusiastic] This is where Vibesuite comes in. The moment someone answers... they're added to your contacts, tagged with their answer, like "Said yes" or "Maybe", and dropped straight into an automation. A confirmation email. A reminder the day before, with the address if it's in person. A friendly nudge for anyone still deciding. All of it... happens on its own.
 
 Next, add the people you want to invite. Just upload your spreadsheet of contacts. [reassuring] Don't have a list? Maybe you've spent a lot on ads... or you've already reached all your warm leads. That's okay. We'll show you where to find the right people.
 
 Then choose how many invitations go out each day, and at what times. Sending a few at a time keeps your invitations out of spam. [reassuring] Don't have a domain, or don't want to use your main one? No problem. We'll show you how to set one up... the right way.
 
-A campaign is one event, and the people you're inviting to it. Write your invitation, pick your contacts, and press "Begin sending". [reassuring] Not sure what to write? We'll show you the kind of invitation that gets people to say yes. And you always see a summary first... so nothing goes out by surprise.
+A campaign is one event, like your webinar or your open house, and the people you're inviting to it. Write your invitation, pick your contacts, and press "Begin sending". [reassuring] Not sure what to write? We'll show you the kind of invitation that gets people to say yes. And you always see a summary first... so nothing goes out by surprise.
 
-From here, you can watch your invitations go out, and pause at any time.
+Watch your invitations go out from here, and pause any time.
 
-After your event, Calls checks your Zoom meeting to see who joined. One click... and the results go to Vibesuite. Everyone is tagged as attended, or missed it, and each group gets its own follow-up. A replay for the people who missed it. And a special offer for the people who came.
+After an online event, Calls checks your Zoom meeting to see who joined. One click... and the results go to Vibesuite. Everyone is tagged as attended, or missed it, and each group gets its own follow-up. A replay for the people who missed it. And a special offer for the people who came.
 
-Campaign contacts shows everyone you invited and how they answered, so you know exactly who to call or email next.
+Campaign contacts shows everyone you invited and how they answered, so you know who to follow up with next.
 
-Statistics shows how you're doing. How many people you invited, how many said yes... and how many came.
+Statistics shows how many people you invited, how many said yes... and how many came.
 
-Want a second opinion? The Assistant looks over your setup and suggests simple ways to get better results.
+The Assistant looks over your setup and suggests simple ways to get better results.
 
-You can also bring in your team, and choose who can make changes, and who can only look.
+You can also bring in your team, and choose who can make changes.
 
-[warm, confident] And that's Vibesuite Connect. Send your invitations... see who came... and let Vibesuite take care of the follow-up. And once your first event is working? We'll show you how to grow it. Step by step.
+[warm, confident] And that's Vibesuite Connect. Fill your webinar... your open house... or your next workshop, and let Vibesuite take care of the follow-up. And once your first event is working? We'll show you how to grow it. Step by step.

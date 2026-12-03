@@ -1,6 +1,6 @@
 {
   "title": "Vibesuite Connect — platform overview",
-  "version": 5,
+  "version": 6,
   "wordsPerMinute": 150,
   "where": "Help (?) → Platform overview, shown to owners and admins only",
   "notes": "Short overview in plain, everyday words, recorded for webinar audiences (prospective clients): what the platform does, how the pieces fit, and how Vibesuite follows up automatically. No jargon (deliverability, warm-up, rounds). Where a viewer may lack something (contacts, a domain, copy), reassure them that we'll show them how, without saying how: the method is what they buy. Hint at growing later without explaining it, no workspaces, hosting or GHL. Each cue is one audio file named <id>.mp3. Run `node docs/voiceover/build-script.mjs overview` after editing.",
@@ -18,8 +18,8 @@
           "view": "campaigns",
           "target": "body",
           "action": "show",
-          "text": "Vibesuite Connect helps you fill your events. It sends invitations straight to your contacts' calendars, from your own Google account. When people answer Yes, Maybe or No, Vibesuite saves their answer for you. And after the event, it tells you who actually showed up.",
-          "voice": "[warm, friendly voice] Vibesuite Connect helps you fill your events. It sends invitations straight to your contacts' calendars... from your own Google account. When people answer Yes, Maybe, or No, Vibesuite saves their answer for you. And after the event? It tells you who ACTUALLY showed up."
+          "text": "Vibesuite Connect helps you fill your events, online or in person. A webinar, an open house, a workshop, a grand opening, a client appreciation night. It sends invitations straight to your contacts' calendars, from your own Google account. And when people answer Yes, Maybe or No, Vibesuite saves their answer for you.",
+          "voice": "[warm, friendly voice] Vibesuite Connect helps you fill your events... online, or in person. A webinar. An open house. A workshop, a grand opening, a client appreciation night. It sends invitations straight to your contacts' calendars... from your own Google account. And when people answer Yes, Maybe, or No, Vibesuite saves their answer for you."
         },
         {
           "id": "ov-02-google",
@@ -33,8 +33,8 @@
           "view": "connections",
           "target": "[data-action=\"automations\"]",
           "action": "spotlight",
-          "text": "This is where Vibesuite comes in. The moment someone answers, they're added to your contacts, tagged with their answer, like Said yes or Maybe, and dropped straight into an automation. A confirmation email, a reminder before the event, or a friendly nudge for anyone still deciding. All of it happens on its own.",
-          "voice": "[enthusiastic] This is where Vibesuite comes in. The moment someone answers... they're added to your contacts, tagged with their answer, like \"Said yes\" or \"Maybe\", and dropped straight into an automation. A confirmation email. A reminder before the event. A friendly nudge for anyone still deciding. All of it... happens on its own."
+          "text": "This is where Vibesuite comes in. The moment someone answers, they're added to your contacts, tagged with their answer, like Said yes or Maybe, and dropped straight into an automation. A confirmation email, a reminder the day before, with the address if it's in person, or a friendly nudge for anyone still deciding. All of it happens on its own.",
+          "voice": "[enthusiastic] This is where Vibesuite comes in. The moment someone answers... they're added to your contacts, tagged with their answer, like \"Said yes\" or \"Maybe\", and dropped straight into an automation. A confirmation email. A reminder the day before, with the address if it's in person. A friendly nudge for anyone still deciding. All of it... happens on its own."
         },
         {
           "id": "ov-04-lists",
@@ -57,60 +57,60 @@
           "view": "campaigns",
           "target": "[data-view=\"campaigns\"]",
           "action": "navigate",
-          "text": "A campaign is one event, and the people you're inviting to it. Write your invitation, pick your contacts, and press Begin sending. Not sure what to write? We'll show you the kind of invitation that gets people to say yes. And you always see a summary first, so nothing goes out by surprise.",
-          "voice": "A campaign is one event, and the people you're inviting to it. Write your invitation, pick your contacts, and press \"Begin sending\". [reassuring] Not sure what to write? We'll show you the kind of invitation that gets people to say yes. And you always see a summary first... so nothing goes out by surprise."
+          "text": "A campaign is one event, like your webinar or your open house, and the people you're inviting to it. Write your invitation, pick your contacts, and press Begin sending. Not sure what to write? We'll show you the kind of invitation that gets people to say yes. And you always see a summary first, so nothing goes out by surprise.",
+          "voice": "A campaign is one event, like your webinar or your open house, and the people you're inviting to it. Write your invitation, pick your contacts, and press \"Begin sending\". [reassuring] Not sure what to write? We'll show you the kind of invitation that gets people to say yes. And you always see a summary first... so nothing goes out by surprise."
         },
         {
           "id": "ov-07-progress",
           "view": "campaigns",
           "target": "#campaignsList .conn",
           "action": "spotlight",
-          "text": "From here, you can watch your invitations go out, and pause at any time."
+          "text": "Watch your invitations go out from here, and pause any time."
         },
         {
           "id": "ov-09-calls",
           "view": "attendance",
           "target": "[data-view=\"attendance\"]",
           "action": "navigate",
-          "text": "After your event, Calls checks your Zoom meeting to see who joined. One click sends the results to Vibesuite. Everyone is tagged as attended or missed it, and each group gets its own follow-up: a replay for the people who missed it, and a special offer for the people who came.",
-          "voice": "After your event, Calls checks your Zoom meeting to see who joined. One click... and the results go to Vibesuite. Everyone is tagged as attended, or missed it, and each group gets its own follow-up. A replay for the people who missed it. And a special offer for the people who came."
+          "text": "After an online event, Calls checks your Zoom meeting to see who joined. One click sends the results to Vibesuite. Everyone is tagged as attended or missed it, and each group gets its own follow-up: a replay for the people who missed it, and a special offer for the people who came.",
+          "voice": "After an online event, Calls checks your Zoom meeting to see who joined. One click... and the results go to Vibesuite. Everyone is tagged as attended, or missed it, and each group gets its own follow-up. A replay for the people who missed it. And a special offer for the people who came."
         },
         {
           "id": "ov-10-contacts",
           "view": "campaign-crm",
           "target": "[data-view=\"campaign-crm\"]",
           "action": "navigate",
-          "text": "Campaign contacts shows everyone you invited and how they answered, so you know exactly who to call or email next."
+          "text": "Campaign contacts shows everyone you invited and how they answered, so you know who to follow up with next."
         },
         {
           "id": "ov-11-stats",
           "view": "stats",
           "target": "[data-view=\"stats\"]",
           "action": "navigate",
-          "text": "Statistics shows how you're doing: how many people you invited, how many said yes, and how many came.",
-          "voice": "Statistics shows how you're doing. How many people you invited, how many said yes... and how many came."
+          "text": "Statistics shows how many people you invited, how many said yes, and how many came.",
+          "voice": "Statistics shows how many people you invited, how many said yes... and how many came."
         },
         {
           "id": "ov-12-assistant",
           "view": "advisor",
           "target": "[data-view=\"advisor\"]",
           "action": "navigate",
-          "text": "Want a second opinion? The Assistant looks over your setup and suggests simple ways to get better results."
+          "text": "The Assistant looks over your setup and suggests simple ways to get better results."
         },
         {
           "id": "ov-13-team",
           "view": "team",
           "target": "[data-view=\"team\"]",
           "action": "navigate",
-          "text": "You can also bring in your team, and choose who can make changes, and who can only look."
+          "text": "You can also bring in your team, and choose who can make changes."
         },
         {
           "id": "ov-14-close",
           "view": "campaigns",
           "target": "body",
           "action": "show",
-          "text": "And that's Vibesuite Connect. Send your invitations, see who came, and let Vibesuite take care of the follow-up. Once your first event is working, we'll show you how to grow it. Step by step.",
-          "voice": "[warm, confident] And that's Vibesuite Connect. Send your invitations... see who came... and let Vibesuite take care of the follow-up. And once your first event is working? We'll show you how to grow it. Step by step."
+          "text": "And that's Vibesuite Connect. Fill your webinar, your open house, or your next workshop, and let Vibesuite take care of the follow-up. Once your first event is working, we'll show you how to grow it. Step by step.",
+          "voice": "[warm, confident] And that's Vibesuite Connect. Fill your webinar... your open house... or your next workshop, and let Vibesuite take care of the follow-up. And once your first event is working? We'll show you how to grow it. Step by step."
         }
       ]
     }
