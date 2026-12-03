@@ -1,21 +1,11 @@
-Calls is where you find out who actually showed up. Add your Zoom meeting or webinar, and Vibesuite Connect matches the people who joined against the people you invited.
-
-<break time="1.2s" />
+For online events, Calls is where you find out who actually showed up. Add your Zoom meeting or webinar, and Vibesuite Connect matches the people who joined against the people you invited.
 
 Press Add call. Choose the type of call, enter the meeting or webinar ID, and give it a name and a time. You can also link it to the campaign or invitation you used.
 
-<break time="1.2s" />
-
 Each call shows its status. Sync fetches the latest attendance from Zoom, and View results opens the full report.
-
-<break time="1.2s" />
 
 The report shows who attended, who only stayed briefly, who didn't show up, and walk-ins: people who joined without an invitation. Open anyone to see how long they stayed and what they did during the call.
 
-<break time="1.2s" />
-
 Then press Send results to update Vibesuite: each person is tagged with how they did, and can be added to the right workflow, like a replay for no-shows, or an offer for attendees.
-
-<break time="1.2s" />
 
 Action templates is where you set that up once: the tag for each result, which workflows people go into, and, if you use one, a webhook for the call report.

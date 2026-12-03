@@ -1,1 +1,1 @@
-Choose the video call people will join. The join link is added to every invitation for you.
+If it's an online event, choose the video call people will join. The join link is added to every invitation for you. Meeting in person? Leave this as "None", and put the address in the description.

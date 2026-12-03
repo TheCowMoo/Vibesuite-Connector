@@ -1,29 +1,15 @@
 Now, your results. Statistics shows how your invitations, replies and attendance are going, across all your campaigns.
 
-<break time="1.2s" />
-
 Choose the period here: the last seven, thirty, or ninety days.
-
-<break time="1.2s" />
 
 Across the top are the headline numbers: invitations sent, the Yes rate, how many people attended, and how many invitations are still waiting to go out. The colours show at a glance what's going well and what needs attention.
 
-<break time="1.2s" />
-
 Invitations per day shows your sending over time, and Replies breaks every answer down into Yes, Maybe, No, and no reply yet.
-
-<break time="1.2s" />
 
 Further down, you can compare your Google accounts, and see your top campaigns ranked by replies and attendance.
 
-<break time="1.2s" />
-
 Suggested actions looks at your numbers and points out what to improve. Nothing changes until you press Do it.
 
-<break time="1.2s" />
-
 And Export downloads any of these numbers as a spreadsheet.
-
-<break time="1.2s" />
 
 Statistics works nicely on your phone too, so you can check how things are going wherever you are.

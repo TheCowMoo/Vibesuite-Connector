@@ -1,1 +1,1 @@
-Third, and this one's optional: you can start a Vibesuite workflow for each answer, Yes, Maybe or No, so every reply can trigger your follow-up automatically. You can always add these later.
+Third, and this one's optional: you can start a Vibesuite workflow for each answer... Yes, Maybe, or No. A confirmation email. A reminder the day before, with the address if it's in person. A friendly nudge for anyone still deciding. You can always add these later.

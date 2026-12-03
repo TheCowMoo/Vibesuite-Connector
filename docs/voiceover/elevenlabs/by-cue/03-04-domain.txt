@@ -1,1 +1,1 @@
-Add your sending domain here, so the Deliverability page knows which domain to check.
+Add your sending domain here, so the Deliverability page knows which domain to check. [reassuring] Don't have a domain, or don't want to use your main one? No problem. We'll show you how to set one up... the right way.

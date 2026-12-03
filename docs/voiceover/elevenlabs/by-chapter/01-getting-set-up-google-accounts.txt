@@ -1,29 +1,15 @@
 Let's start with what you set up once. Google accounts is where you link the Google calendars your invitations are sent from. Once linked, every reply comes back automatically.
 
-<break time="1.2s" />
-
 Press Link a Google account. It takes three short steps.
-
-<break time="1.2s" />
 
 First, give it a name you'll recognise, and enter the Google Calendar ID. That's usually just the email address of the account.
 
-<break time="1.2s" />
-
 Second, connect it to your Vibesuite account. Enter your Vibesuite Location ID, then either sign in with Vibesuite, or paste your private integration token. The hint under each box tells you exactly where to find it.
 
-<break time="1.2s" />
-
-Third, and this one's optional: you can start a Vibesuite workflow for each answer, Yes, Maybe or No, so every reply can trigger your follow-up automatically. You can always add these later.
-
-<break time="1.2s" />
+Third, and this one's optional: you can start a Vibesuite workflow for each answer... Yes, Maybe, or No. A confirmation email. A reminder the day before, with the address if it's in person. A friendly nudge for anyone still deciding. You can always add these later.
 
 Each linked account shows whether it's working. Details shows everything about it, and Edit lets you change its name, calendar, or Vibesuite connection.
 
-<break time="1.2s" />
-
 Automations decides how replies reach Vibesuite: updating the contact directly, starting your workflows, or both. You can also add rules, for example: when the event title contains Masterclass and the answer is Yes, start this workflow.
-
-<break time="1.2s" />
 
 The three-dot menu lets you test a single email address, or remove the account. If you remove it, replies from that calendar stop coming through.

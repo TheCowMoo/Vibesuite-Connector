@@ -1,17 +1,9 @@
 Sending limits controls how much each Google account sends, so your accounts stay healthy and your invitations land in the inbox, not spam.
 
-<break time="1.2s" />
-
 Choose a fixed maximum per day, or a warm-up. A warm-up starts small, adds a few more each day, and stops at the limit you set. It's the safe choice for a brand-new account.
-
-<break time="1.2s" />
 
 Set the hours and days the account may send, in its own time zone. Pause between batches adds a short gap, so sending looks natural.
 
-<break time="1.2s" />
-
-Add your sending domain here, so the Deliverability page knows which domain to check.
-
-<break time="1.2s" />
+Add your sending domain here, so the Deliverability page knows which domain to check. [reassuring] Don't have a domain, or don't want to use your main one? No problem. We'll show you how to set one up... the right way.
 
 Press Save to keep your changes. Pause stops this account sending until you resume it, and Send now sends its next batch straight away, within its limits.
