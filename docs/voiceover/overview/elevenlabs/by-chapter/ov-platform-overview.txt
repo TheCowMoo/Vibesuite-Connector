@@ -4,15 +4,13 @@ First, connect your Google account. That's where your invitations come from, so 
 
 [enthusiastic] This is where Vibesuite comes in. The moment someone answers... they're added to your contacts, tagged with their answer, like "Said yes" or "Maybe", and dropped straight into an automation. A confirmation email. A reminder before the event. A friendly nudge for anyone still deciding. All of it... happens on its own.
 
-Next, add the people you want to invite. Just upload your spreadsheet of contacts.
+Next, add the people you want to invite. Just upload your spreadsheet of contacts. [reassuring] Don't have a list? Maybe you've spent a lot on ads... or you've already reached all your warm leads. That's okay. We'll show you where to find the right people.
 
-Then choose how many invitations go out each day, and at what times. Sending a few at a time keeps your invitations out of spam.
+Then choose how many invitations go out each day, and at what times. Sending a few at a time keeps your invitations out of spam. [reassuring] Don't have a domain, or don't want to use your main one? No problem. We'll show you how to set one up... the right way.
 
-A campaign is one event, and the people you're inviting to it. Write your invitation, pick your contacts, and press "Begin sending". You always see a summary first... so nothing goes out by surprise.
+A campaign is one event, and the people you're inviting to it. Write your invitation, pick your contacts, and press "Begin sending". [reassuring] Not sure what to write? We'll show you the kind of invitation that gets people to say yes. And you always see a summary first... so nothing goes out by surprise.
 
 From here, you can watch your invitations go out, and pause at any time.
-
-Just need to invite a few people quickly? Invitations sends one straight away.
 
 After your event, Calls checks your Zoom meeting to see who joined. One click... and the results go to Vibesuite. Everyone is tagged as attended, or missed it, and each group gets its own follow-up. A replay for the people who missed it. And a special offer for the people who came.
 
@@ -24,4 +22,4 @@ Want a second opinion? The Assistant looks over your setup and suggests simple w
 
 You can also bring in your team, and choose who can make changes, and who can only look.
 
-[warm, confident] And that's Vibesuite Connect. Send your invitations... see who came... and let Vibesuite take care of the follow-up.
+[warm, confident] And that's Vibesuite Connect. Send your invitations... see who came... and let Vibesuite take care of the follow-up. And once your first event is working? We'll show you how to grow it. Step by step.

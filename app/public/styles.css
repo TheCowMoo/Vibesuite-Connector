@@ -79,8 +79,19 @@ input[type="datetime-local"], input[type="date"] { font-variant-numeric: tabular
   padding: 0 1.25rem;
   height: var(--topbar-h);
 }
-.brand { display: flex; align-items: center; }
-.brand__logo { height: 40px; width: auto; display: block; }
+/* On wide screens the logo is centred over the left rail, so the navy reads as one panel with
+   the brand at its head. Below 900px the rail becomes a strip and the logo sits at the left. */
+.brand {
+  display: flex; align-items: center; justify-content: center;
+  flex: none; align-self: stretch;
+  width: var(--rail-w); margin-left: -1.25rem;
+  border-radius: var(--radius);
+}
+.brand:focus-visible { outline: 2px solid var(--yellow); outline-offset: -4px; }
+.brand__logo { height: 40px; width: auto; max-width: calc(var(--rail-w) - 2rem); object-fit: contain; display: block; }
+@media (max-width: 900px) {
+  .brand { width: auto; margin-left: 0; justify-content: flex-start; }
+}
 .topbar__right { margin-left: auto; display: flex; align-items: center; gap: 0.75rem; }
 .workspace-btn {
   display: inline-flex; align-items: center; gap: 0.5rem;
@@ -178,7 +189,9 @@ body[data-role="viewer"] .invite-actions { display: none !important; }
 }
 
 /* ---- Layout ---- */
-.container { max-width: 1200px; margin: 0 auto; padding: 2rem 1.5rem 4rem; min-width: 0; }
+/* width: 100% matters: a grid item with auto margins shrinks to its content, so without it the
+   page title moved sideways from tab to tab. */
+.container { width: 100%; max-width: 1200px; margin: 0 auto; padding: 2rem 1.5rem 4rem; min-width: 0; }
 .view { animation: fade 0.2s ease; }
 @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
@@ -300,9 +313,13 @@ body[data-role="viewer"] .invite-actions { display: none !important; }
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 .demo-banner .btn { padding: 0.2rem 0.6rem; }
-@media (max-width: 640px) {
-  .demo-banner { top: auto; bottom: 0.5rem; }
+.demo-banner > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@media (max-width: 760px) {
+  /* Stays in the top bar (the walkthrough's caption bar owns the bottom of a phone screen). */
+  .demo-banner { top: 0.75rem; padding: 0.15rem 0.2rem 0.15rem 0.7rem; gap: 0.35rem; }
+  .demo-banner__more { display: none; }
 }
+@media (min-width: 761px) { .demo-banner__short { display: none; } }
 .chart {
   display: flex;
   align-items: flex-end;
@@ -889,12 +906,16 @@ fieldset.field legend { margin-bottom: 0.4rem; }
 }
 .auth-card {
   width: 100%; max-width: 380px; background: #fff;
-  border-radius: var(--radius-lg); padding: 1.6rem 1.5rem 1.4rem;
+  border-radius: var(--radius-lg); padding: 2rem 1.75rem 1.5rem;
   box-shadow: var(--shadow-md);
 }
-.auth-logo { display: block; height: 64px; width: auto; margin-bottom: 1rem; }
-.auth-title { font-size: 1.35rem; margin-bottom: 0.2rem; }
-.auth-sub { color: var(--ink-muted); font-size: 0.9rem; margin-bottom: 1.1rem; }
+.auth-logo { display: block; height: 72px; width: auto; max-width: 100%; object-fit: contain; margin: 0 auto 1.4rem; }
+.auth-title { font-size: 1.35rem; margin-bottom: 0.2rem; text-align: center; }
+.auth-sub { color: var(--ink-muted); font-size: 0.9rem; margin-bottom: 1.4rem; text-align: center; }
+@media (max-width: 420px) {
+  .auth-card { padding: 1.6rem 1.25rem 1.25rem; }
+  .auth-logo { height: 60px; }
+}
 .auth-submit { width: 100%; justify-content: center; margin-top: 0.35rem; }
 .auth-error {
   background: #FBEDEB; border: 1px solid #E8B8B4; color: var(--danger);
@@ -906,7 +927,8 @@ fieldset.field legend { margin-bottom: 0.4rem; }
   border-radius: var(--radius); padding: 0.5rem 0.7rem;
   font-size: 0.85rem; margin: 0 0 0.75rem;
 }
-.auth-link { display: block; margin: 0.75rem auto 0; font-size: 0.85rem; }
+.auth-link { display: block; width: fit-content; margin: 0.75rem auto 0; font-size: 0.85rem; }
+.auth-card .auth-link { display: flex; justify-content: center; }
 .menu__head {
   font-size: 0.75rem; font-weight: 700; color: var(--ink-muted);
   text-transform: uppercase; letter-spacing: 0.02em;
@@ -1456,7 +1478,7 @@ fieldset.field legend { margin-bottom: 0.4rem; }
 
 @media (max-width: 560px) {
   .rail__link { padding: 0.45rem 0.55rem; font-size: 0.85rem; }
-  .rail__link .nav-ico { margin-right: 0; }
+  .rail__link .nav-ico { margin-right: 0.3rem; }
 }
 
 /* Workspace audit + onboarding */

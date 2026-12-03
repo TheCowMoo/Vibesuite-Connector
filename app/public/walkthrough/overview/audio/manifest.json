@@ -1,75 +1,70 @@
 {
-  "generated": "2026-12-02T16:34:08.691Z",
+  "generated": "2026-12-03T10:44:59.147Z",
   "cues": {
     "ov-01-what": {
       "file": "chapters/ov-platform-overview.mp3",
       "start": 0,
-      "end": 18.84
+      "end": 16.06
     },
     "ov-02-google": {
       "file": "chapters/ov-platform-overview.mp3",
-      "start": 19.44,
-      "end": 26.82
+      "start": 16.4,
+      "end": 22.8
     },
     "ov-03-vibesuite": {
       "file": "chapters/ov-platform-overview.mp3",
-      "start": 27.1,
-      "end": 50.32
+      "start": 22.86,
+      "end": 42.14
     },
     "ov-04-lists": {
       "file": "chapters/ov-platform-overview.mp3",
-      "start": 50.8,
-      "end": 56.36
+      "start": 42.32,
+      "end": 56.18
     },
     "ov-05-limits": {
       "file": "chapters/ov-platform-overview.mp3",
-      "start": 56.58,
-      "end": 66.32
+      "start": 56.32,
+      "end": 70.28
     },
     "ov-06-campaigns": {
       "file": "chapters/ov-platform-overview.mp3",
-      "start": 66.64,
-      "end": 81.44
+      "start": 70.46,
+      "end": 87.26
     },
     "ov-07-progress": {
       "file": "chapters/ov-platform-overview.mp3",
-      "start": 81.74,
-      "end": 87.22
-    },
-    "ov-08-invites": {
-      "file": "chapters/ov-platform-overview.mp3",
-      "start": 87.52,
-      "end": 92.98
+      "start": 87.42,
+      "end": 91.64
     },
     "ov-09-calls": {
       "file": "chapters/ov-platform-overview.mp3",
-      "start": 93.5,
-      "end": 114.44
+      "start": 91.8,
+      "end": 107.76
     },
     "ov-10-contacts": {
       "file": "chapters/ov-platform-overview.mp3",
-      "start": 114.88,
-      "end": 123.9
+      "start": 107.9,
+      "end": 114.6
     },
     "ov-11-stats": {
       "file": "chapters/ov-platform-overview.mp3",
-      "start": 124.18,
-      "end": 132.12
+      "start": 114.76,
+      "end": 120.76
     },
     "ov-12-assistant": {
       "file": "chapters/ov-platform-overview.mp3",
-      "start": 132.44,
-      "end": 139.7
+      "start": 120.92,
+      "end": 126.74
     },
     "ov-13-team": {
       "file": "chapters/ov-platform-overview.mp3",
-      "start": 139.96,
-      "end": 146.56
+      "start": 126.8,
+      "end": 131.22
     },
     "ov-14-close": {
       "file": "chapters/ov-platform-overview.mp3",
-      "start": 146.86,
-      "end": 155.74
+      "start": 131.44,
+      "end": 143.56
     }
   }
 }

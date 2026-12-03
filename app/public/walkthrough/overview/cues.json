@@ -1,6 +1,6 @@
 {
   "title": "Vibesuite Connect — platform overview",
-  "version": 4,
+  "version": 5,
   "wordsPerMinute": 150,
   "chapters": [
     {
@@ -33,21 +33,21 @@
           "view": "lists",
           "target": "[data-view=\"lists\"]",
           "action": "navigate",
-          "text": "Next, add the people you want to invite. Just upload your spreadsheet of contacts."
+          "text": "Next, add the people you want to invite. Just upload your spreadsheet of contacts. Don't have a list? Maybe you've spent a lot on ads, or you've already reached all your warm leads. That's okay. We'll show you where to find the right people."
         },
         {
           "id": "ov-05-limits",
           "view": "senders",
           "target": "[data-view=\"senders\"]",
           "action": "navigate",
-          "text": "Then choose how many invitations go out each day, and at what times. Sending a few at a time keeps your invitations out of spam."
+          "text": "Then choose how many invitations go out each day, and at what times. Sending a few at a time keeps your invitations out of spam. Don't have a domain, or don't want to use your main one? No problem. We'll show you how to set one up the right way."
         },
         {
           "id": "ov-06-campaigns",
           "view": "campaigns",
           "target": "[data-view=\"campaigns\"]",
           "action": "navigate",
-          "text": "A campaign is one event, and the people you're inviting to it. Write your invitation, pick your contacts, and press Begin sending. You always see a summary first, so nothing goes out by surprise."
+          "text": "A campaign is one event, and the people you're inviting to it. Write your invitation, pick your contacts, and press Begin sending. Not sure what to write? We'll show you the kind of invitation that gets people to say yes. And you always see a summary first, so nothing goes out by surprise."
         },
         {
           "id": "ov-07-progress",
@@ -55,13 +55,6 @@
           "target": "#campaignsList .conn",
           "action": "spotlight",
           "text": "From here, you can watch your invitations go out, and pause at any time."
-        },
-        {
-          "id": "ov-08-invites",
-          "view": "invites",
-          "target": "[data-view=\"invites\"]",
-          "action": "navigate",
-          "text": "Just need to invite a few people quickly? Invitations sends one straight away."
         },
         {
           "id": "ov-09-calls",
@@ -103,7 +96,7 @@
           "view": "campaigns",
           "target": "body",
           "action": "show",
-          "text": "And that's Vibesuite Connect. Send your invitations, see who came, and let Vibesuite take care of the follow-up."
+          "text": "And that's Vibesuite Connect. Send your invitations, see who came, and let Vibesuite take care of the follow-up. Once your first event is working, we'll show you how to grow it. Step by step."
         }
       ]
     }

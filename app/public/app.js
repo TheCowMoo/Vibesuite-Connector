@@ -1582,8 +1582,13 @@
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
+  /** 1180 → "1,180"; anything that is not a number is shown as it is. */
+  function fmtCount(value) {
+    return typeof value === 'number' && isFinite(value) ? value.toLocaleString() : esc(String(value == null ? '' : value));
+  }
+
   function pill(label, value, tone) {
-    return '<span class="pill pill--' + tone + '">' + value + ' ' + esc(label) + '</span>';
+    return '<span class="pill pill--' + tone + '">' + fmtCount(value) + ' ' + esc(label) + '</span>';
   }
 
   function loadInvitesView() {
@@ -2844,11 +2849,11 @@
     var partialCount = (attendance.attended || []).filter(function (p) { return p.status === 'partial'; }).length;
     var walkIns = (attendance.attendedNotInvited || []).length;
     body += '<div class="summary" style="margin:0.7rem 0 1rem">' +
-      '<div class="summary__item"><span class="summary__value">' + attendance.invitedCount + '</span><span class="summary__label">invited</span></div>' +
-      '<div class="summary__item"><span class="summary__value">' + Math.max(0, attendance.attendedCount - partialCount) + '</span><span class="summary__label">attended</span></div>' +
-      '<div class="summary__item"><span class="summary__value">' + partialCount + '</span><span class="summary__label">brief visits</span></div>' +
-      '<div class="summary__item"><span class="summary__value">' + attendance.noShowCount + '</span><span class="summary__label">no-shows</span></div>' +
-      '<div class="summary__item"><span class="summary__value">' + walkIns + '</span><span class="summary__label">walk-ins</span></div>' +
+      '<div class="summary__item"><span class="summary__value">' + fmtCount(attendance.invitedCount) + '</span><span class="summary__label">invited</span></div>' +
+      '<div class="summary__item"><span class="summary__value">' + fmtCount(Math.max(0, attendance.attendedCount - partialCount)) + '</span><span class="summary__label">attended</span></div>' +
+      '<div class="summary__item"><span class="summary__value">' + fmtCount(partialCount) + '</span><span class="summary__label">brief visits</span></div>' +
+      '<div class="summary__item"><span class="summary__value">' + fmtCount(attendance.noShowCount) + '</span><span class="summary__label">no-shows</span></div>' +
+      '<div class="summary__item"><span class="summary__value">' + fmtCount(walkIns) + '</span><span class="summary__label">walk-ins</span></div>' +
       '<div class="summary__item"><span class="summary__value">' + Math.round((attendance.attendanceRate || 0) * 100) + '%</span><span class="summary__label">attendance</span></div>' +
       '</div>';
 
@@ -7242,8 +7247,8 @@
           '<div class="conn__meta"><span class="conn__cal">' + icon('calendar') + esc(campListName(c.listId)) + '</span>' +
             '<span class="conn__cal">' + esc(prettyDateZ(c.event.start)) + '</span></div>' +
           '<div class="gauge"><div class="gauge__bar"><span style="width:' + done + '%"></span></div>' +
-            '<div class="gauge__label">Sent <strong>' + counts.sent + '</strong> of ' + counts.total +
-              ' · ' + counts.pending + ' still waiting · ' + mailboxes + ' ' + (mailboxes === 1 ? 'account' : 'accounts') + '</div></div>' +
+            '<div class="gauge__label">Sent <strong>' + fmtCount(counts.sent) + '</strong> of ' + fmtCount(counts.total) +
+              ' · ' + fmtCount(counts.pending) + ' still waiting · ' + mailboxes + ' ' + (mailboxes === 1 ? 'account' : 'accounts') + '</div></div>' +
         '</div>' +
         '<div class="conn__actions">' + campaignActions(c) + '</div>';
       el.appendChild(box);
@@ -8532,10 +8537,10 @@
 
     var overview =
       '<div class="summary">' +
-        '<div class="summary__item"><span class="summary__value">' + counts.total + '</span><span class="summary__label">people</span></div>' +
-        '<div class="summary__item"><span class="summary__value">' + counts.sent + '</span><span class="summary__label">sent</span></div>' +
-        '<div class="summary__item"><span class="summary__value">' + counts.pending + '</span><span class="summary__label">still waiting</span></div>' +
-        '<div class="summary__item"><span class="summary__value">' + counts.failed + '</span><span class="summary__label">didn\'t go through</span></div>' +
+        '<div class="summary__item"><span class="summary__value">' + fmtCount(counts.total) + '</span><span class="summary__label">people</span></div>' +
+        '<div class="summary__item"><span class="summary__value">' + fmtCount(counts.sent) + '</span><span class="summary__label">sent</span></div>' +
+        '<div class="summary__item"><span class="summary__value">' + fmtCount(counts.pending) + '</span><span class="summary__label">still waiting</span></div>' +
+        '<div class="summary__item"><span class="summary__value">' + fmtCount(counts.failed) + '</span><span class="summary__label">didn\'t go through</span></div>' +
       '</div>' +
       '<p class="muted">' + planText + '</p>' +
       campaignBatchText(c) +
@@ -8752,7 +8757,7 @@
   }
 
   function crmSummaryItem(value, label) {
-    return '<div class="summary__item"><span class="summary__value">' + value +
+    return '<div class="summary__item"><span class="summary__value">' + fmtCount(value) +
       '</span><span class="summary__label">' + label + '</span></div>';
   }
 
@@ -10863,8 +10868,10 @@
     bar.id = 'demoBanner';
     bar.className = 'demo-banner';
     bar.setAttribute('role', 'status');
-    bar.innerHTML = '<span><strong>Sample data</strong> · made-up business, nothing is saved or sent</span>' +
-      '<button type="button" class="btn btn--ghost btn--sm" id="demoLeave">Leave sample data</button>';
+    // On phones only "Sample data · Leave" is shown, so the pill fits in the top bar between the logo and the menus.
+    bar.innerHTML = '<span><strong>Sample data</strong><span class="demo-banner__more"> · made-up business, nothing is saved or sent</span></span>' +
+      '<button type="button" class="btn btn--ghost btn--sm" id="demoLeave" aria-label="Leave sample data">' +
+      '<span class="demo-banner__more">Leave sample data</span><span class="demo-banner__short">Leave</span></button>';
     document.body.appendChild(bar);
     document.getElementById('demoLeave').addEventListener('click', function () {
       demoMode.fromWalkthrough = false; // leave once, below, not again from the walkthrough's stop
@@ -11042,8 +11049,9 @@
   }
 
   function statCard(label, value, note, tone, valueTone) {
+    value = fmtCount(value);
     return '<div class="stat' + (tone ? ' stat--' + tone : '') + '">' +
-      '<div class="stat__value' + (valueTone ? ' stat__value--' + valueTone : '') + '">' + esc(value) + '</div>' +
+      '<div class="stat__value' + (valueTone ? ' stat__value--' + valueTone : '') + '">' + value + '</div>' +
       '<div class="stat__label">' + esc(label) + '</div>' +
       (note ? '<div class="stat__label">' + esc(note) + '</div>' : '') +
       '</div>';
