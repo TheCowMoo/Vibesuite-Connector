@@ -18,8 +18,8 @@
           "view": "campaigns",
           "target": "body",
           "action": "show",
-          "text": "Vibesuite Connect helps you fill your events, online or in person. A webinar, an open house, a workshop, a grand opening, a client appreciation night. It sends invitations straight to your contacts' calendars, from your own Google account. And when people answer Yes, Maybe or No, Vibesuite saves their answer for you.",
-          "voice": "[warm, friendly voice] Vibesuite Connect helps you fill your events... online, or in person. A webinar. An open house. A workshop, a grand opening, a client appreciation night. It sends invitations straight to your contacts' calendars... from your own Google account. And when people answer Yes, Maybe, or No, Vibesuite saves their answer for you."
+          "text": "Vibesuite Connect helps you fill your events, online or in person. A webinar, an open house, a workshop, a grand opening, a client appreciation night. It sends invitations straight to your contacts' calendars, from your own Google account. Right in the invitation, people tell you if they're coming: Yes, Maybe, or No. Vibesuite saves every answer for you.",
+          "voice": "[warm, friendly voice] Vibesuite Connect helps you fill your events... online, or in person. A webinar. An open house. A workshop, a grand opening, a client appreciation night. It sends invitations straight to your contacts' calendars... from your own Google account. Right in the invitation, people tell you if they're coming... Yes, Maybe, or No. And Vibesuite saves every answer for you."
         },
         {
           "id": "ov-02-google",
@@ -33,8 +33,8 @@
           "view": "connections",
           "target": "[data-action=\"automations\"]",
           "action": "spotlight",
-          "text": "This is where Vibesuite comes in. The moment someone answers, they're added to your contacts, tagged with their answer, like Said yes or Maybe, and dropped straight into an automation. A confirmation email, a reminder the day before, with the address if it's in person, or a friendly nudge for anyone still deciding. All of it happens on its own.",
-          "voice": "[enthusiastic] This is where Vibesuite comes in. The moment someone answers... they're added to your contacts, tagged with their answer, like \"Said yes\" or \"Maybe\", and dropped straight into an automation. A confirmation email. A reminder the day before, with the address if it's in person. A friendly nudge for anyone still deciding. All of it... happens on its own."
+          "text": "This is where Vibesuite comes in. The moment someone replies, they're added to your contacts, tagged with their answer, like Said yes or Maybe, and dropped straight into an automation. A confirmation email, a reminder the day before, with the address if it's in person, or a friendly nudge for anyone still deciding. All of it happens on its own.",
+          "voice": "[enthusiastic] This is where Vibesuite comes in. The moment someone replies... they're added to your contacts, tagged with their answer, like \"Said yes\" or \"Maybe\", and dropped straight into an automation. A confirmation email. A reminder the day before, with the address if it's in person. A friendly nudge for anyone still deciding. All of it... happens on its own."
         },
         {
           "id": "ov-04-lists",
@@ -102,15 +102,15 @@
           "view": "team",
           "target": "[data-view=\"team\"]",
           "action": "navigate",
-          "text": "You can also bring in your team, and choose who can make changes."
+          "text": "Bring in your team, and choose who can make changes."
         },
         {
           "id": "ov-14-close",
           "view": "campaigns",
           "target": "body",
           "action": "show",
-          "text": "And that's Vibesuite Connect. Fill your webinar, your open house, or your next workshop, and let Vibesuite take care of the follow-up. Once your first event is working, we'll show you how to grow it. Step by step.",
-          "voice": "[warm, confident] And that's Vibesuite Connect. Fill your webinar... your open house... or your next workshop, and let Vibesuite take care of the follow-up. And once your first event is working? We'll show you how to grow it. Step by step."
+          "text": "And that's Vibesuite Connect. Fill your webinar, your open house, or your next workshop, and let Vibesuite take care of the follow-up. Once your first event is working, we'll show you how to grow it.",
+          "voice": "[warm, confident] And that's Vibesuite Connect. Fill your webinar... your open house... or your next workshop, and let Vibesuite take care of the follow-up. And once your first event is working? We'll show you how to grow it."
         }
       ]
     }

@@ -7237,6 +7237,7 @@
         '<div class="conn__main">' +
           '<div class="conn__head"><span class="conn__name">' + esc(c.name) + '</span>' + campStatusChip(c.status) +
             '<span class="chip chip--neutral">' + esc(splitLabel(c.senders)) + '</span>' +
+            campStartChip(c) +
             (c.zoomUserId ? '<span class="chip chip--neutral">Zoom: ' + esc(zoomAccountLabel(c.zoomUserId)) + '</span>' : '') +
             (c.sendByAt ? '<span class="chip chip--neutral">Stop by ' + esc(prettyDateZ(c.sendByAt)) + '</span>' : '') +
             (c.nextBatchAt ? '<span class="chip chip--neutral">Next round ' + esc(prettyDateZ(c.nextBatchAt)) + '</span>' : '') +
@@ -8576,7 +8577,7 @@
         '<span class="chip chip--neutral">' + esc(splitLabel(c.senders)) + '</span>' +
         '<span class="chip chip--neutral">' + esc(campListName(c.listId)) + '</span>' +
         (c.includeAlreadyInvited ? '<span class="chip chip--warning">includes repeat invitations</span>' : '') +
-        (c.status === 'scheduled' && c.scheduledStartAt ? '<span class="chip chip--neutral">Starts ' + esc(prettyDateZ(c.scheduledStartAt)) + '</span>' : '') +
+        campStartChip(c) +
         (c.zoomUserId ? '<span class="chip chip--neutral">Zoom host: ' + esc(zoomAccountLabel(c.zoomUserId)) + '</span>' : '') +
         (c.sendByAt ? '<span class="chip chip--neutral">Stop by ' + esc(prettyDateZ(c.sendByAt)) + '</span>' : '') + '</div>' +
       sendNotice +
@@ -11046,6 +11047,15 @@
     var detail = 'Yes rate ' + verdict.text + ' — ' + verdict.label;
     return '<span class="chip chip--' + verdict.tone + '" title="' + esc(detail) +
       '" aria-label="' + esc(detail) + '">' + esc(verdict.text) + '</span>';
+  }
+
+  /** When sending starts (scheduled) or started (once it has begun). Shown on the card and in Details. */
+  function campStartChip(c) {
+    if (c.status === 'scheduled' && c.scheduledStartAt && !c.startedAt) {
+      return '<span class="chip chip--neutral">Starts ' + esc(prettyDateZ(c.scheduledStartAt)) + '</span>';
+    }
+    if (c.startedAt) return '<span class="chip chip--neutral">Started ' + esc(prettyDateZ(c.startedAt)) + '</span>';
+    return '';
   }
 
   function statCard(label, value, note, tone, valueTone) {
