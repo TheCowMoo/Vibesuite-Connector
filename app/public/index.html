@@ -27,6 +27,16 @@
         <div class="menu menu--right" id="workspaceMenu" data-menu role="menu"></div>
       </div>
       <span class="role-badge" id="viewOnlyBadge" title="You can see everything here, but only an admin can make changes." hidden>View only</span>
+      <nav class="topbar__links" aria-label="Vibesuite links">
+        <a class="topbar__link" href="https://app.vibesuite.io" target="_blank" rel="noopener" title="Open Vibesuite in a new tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+          <span class="topbar__link-label">Vibesuite</span>
+        </a>
+        <a class="topbar__link" href="https://support.vibesuite.io" target="_blank" rel="noopener" title="Vibesuite support (opens in a new tab)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M5.6 5.6l3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9"/></svg>
+          <span class="topbar__link-label">Support</span>
+        </a>
+      </nav>
       <div class="menu-wrap" id="helpWrap">
         <button class="topbar__help" data-menu-btn aria-haspopup="menu" aria-label="Help" title="Help">?</button>
         <div class="menu menu--right" data-menu role="menu">
@@ -35,6 +45,8 @@
           <button class="menu__item" id="overviewStart" role="menuitem" data-admin hidden>Platform overview</button>
           <button class="menu__item" id="tourStart" role="menuitem">Take the tour</button>
           <button class="menu__item" id="helpHowItWorks" role="menuitem">How it works</button>
+          <a class="menu__item menu__item--phone" href="https://app.vibesuite.io" target="_blank" rel="noopener" role="menuitem">Open Vibesuite</a>
+          <a class="menu__item menu__item--phone" href="https://support.vibesuite.io" target="_blank" rel="noopener" role="menuitem">Vibesuite support</a>
         </div>
       </div>
       <div class="menu-wrap" id="accountWrap" hidden>

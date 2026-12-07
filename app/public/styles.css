@@ -93,6 +93,28 @@ input[type="datetime-local"], input[type="date"] { font-variant-numeric: tabular
   .brand { width: auto; margin-left: 0; justify-content: flex-start; }
 }
 .topbar__right { margin-left: auto; display: flex; align-items: center; gap: 0.75rem; }
+/* Quiet links out to Vibesuite and its support site: muted text, brighter on hover, never a button shape. */
+.topbar__links { display: flex; align-items: center; gap: 0.15rem; }
+.topbar__link {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  padding: 0.3rem 0.55rem; border-radius: var(--radius);
+  color: rgba(255, 255, 255, 0.68); font-size: 0.84rem; font-weight: 500; text-decoration: none;
+  transition: color 0.15s, background 0.15s;
+}
+.topbar__link svg { width: 15px; height: 15px; flex: none; }
+.topbar__link:hover { color: #fff; background: rgba(255, 255, 255, 0.07); }
+.topbar__link:focus-visible { outline: 2px solid var(--yellow); outline-offset: 1px; color: #fff; }
+/* The sample-data pill sits mid-bar; below this width the labels give way to icons so nothing overlaps.
+   On phones there is no room at all, so the links move into the Help (?) menu instead. */
+.menu__item.menu__item--phone { display: none; text-decoration: none; }
+@media (max-width: 560px) {
+  .topbar__links { display: none; }
+  .menu__item.menu__item--phone { display: flex; }
+}
+@media (max-width: 1100px) {
+  .topbar__link { padding: 0.4rem; }
+  .topbar__link-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 .workspace-btn {
   display: inline-flex; align-items: center; gap: 0.5rem;
   max-width: 240px; padding: 0.32rem 0.55rem 0.32rem 0.35rem;
@@ -314,12 +336,12 @@ body[data-role="viewer"] .invite-actions { display: none !important; }
 }
 .demo-banner .btn { padding: 0.2rem 0.6rem; }
 .demo-banner > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   /* Stays in the top bar (the walkthrough's caption bar owns the bottom of a phone screen). */
   .demo-banner { top: 0.75rem; padding: 0.15rem 0.2rem 0.15rem 0.7rem; gap: 0.35rem; }
   .demo-banner__more { display: none; }
 }
-@media (min-width: 761px) { .demo-banner__short { display: none; } }
+@media (min-width: 901px) { .demo-banner__short { display: none; } }
 .chart {
   display: flex;
   align-items: flex-end;
