@@ -300,12 +300,27 @@
       { id: 'demo-session-1', title: 'November Masterclass — live', provider: 'zoom', sessionType: 'webinar',
         externalId: '845 2231 9087', status: 'synced', startTime: new Date(past).toISOString(),
         endTime: new Date(past + HOUR).toISOString(), connectionId: CONN[0].id, campaignId: 'demo-camp-nov',
-        createdAt: past - 14 * DAY, lastSyncedAt: past + 2 * HOUR },
+        attendanceActionSetupId: 'demo-setup-main', createdAt: past - 14 * DAY, lastSyncedAt: past + 2 * HOUR },
       { id: 'demo-session-2', title: 'December Masterclass — live', provider: 'zoom', sessionType: 'webinar',
         externalId: '872 4410 3365', status: 'pending', startTime: new Date(next).toISOString(),
         endTime: new Date(next + HOUR).toISOString(), connectionId: CONN[0].id, campaignId: 'demo-camp-dec',
-        createdAt: now - 10 * DAY }
+        attendanceActionSetupId: 'demo-setup-main', createdAt: now - 10 * DAY }
     ];
+  }
+
+  function callSetups(now) {
+    var actions = { deliveryMode: 'both', workflows: [], workflowRules: [], rules: [],
+      aiWorkflow: { enabled: false, mode: 'preview', confidenceThreshold: 0.7, maxAttendees: 25 }, updatedAt: now - 20 * DAY };
+    return {
+      setups: [
+        { id: 'demo-setup-main', name: 'Main Vibesuite location', method: 'api', ghlLocationId: 'loc_demo_main',
+          ghlApiTokenSet: true, actions: actions, createdAt: now - 30 * DAY, updatedAt: now - 20 * DAY },
+        { id: 'demo-setup-hooks', name: 'Partner webhooks', method: 'webhook',
+          resultWebhooks: { attended: 'https://hooks.example.com/attended', noShow: 'https://hooks.example.com/no-show' },
+          actions: Object.assign({}, actions, { deliveryMode: 'webhook' }), createdAt: now - 12 * DAY, updatedAt: now - 12 * DAY }
+      ],
+      usage: { 'demo-setup-main': 2 }
+    };
   }
 
   var WALK_INS = [
@@ -706,6 +721,7 @@
     }
     if (head === 'sessions' && !id) return { sessions: sessionRecords(now) };
     if (head === 'sessions' && id && !sub) return sessionDetail(id, now) || undefined;
+    if (head === 'call-setups' && !id) return callSetups(now);
     if (head === 'zoom' && id === 'accounts') return { accounts: [] };
     if (head === 'campaigns' && !id) return { campaigns: campaignRecords(now) };
     if (head === 'campaigns' && id) {

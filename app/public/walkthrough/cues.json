@@ -492,9 +492,9 @@
         {
           "id": "08-06-templates",
           "view": "attendance",
-          "target": "#attendanceActionsBtn",
-          "action": "open-menu",
-          "text": "Action templates is where you set that up once: the tag for each result, which workflows people go into, and, if you use one, a webhook for the call report."
+          "target": "#callSetupsBtn",
+          "action": "spotlight",
+          "text": "After-call setups is where you set that up once: the tag for each result, which workflows people go into, or just webhooks if you prefer. Each call picks a setup."
         }
       ]
     },

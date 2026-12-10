@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import { logger } from '../lib/logger';
 import { redis } from '../queue/connection';
 import { closeQueues } from '../queue/queues';
+import { convertAccountTemplatesToSetups } from '../domain/callSetupMigration';
 
 const app: FastifyInstance = buildApp({ logger });
 let shuttingDown = false;
@@ -49,6 +50,11 @@ async function main(): Promise<void> {
   try {
     await app.listen({ port: env.PORT, host: '0.0.0.0' });
     logger.info({ port: env.PORT }, 'ingestion API listening');
+    // One-time: after-call templates move off Google accounts into setups. Calls that are not
+    // converted keep working the old way, so a failure here is logged and retried next start.
+    convertAccountTemplatesToSetups().catch((err) => {
+      logger.error({ err: (err as Error).message }, 'after-call setup conversion failed');
+    });
   } catch (err) {
     logger.error({ err: (err as Error).message }, 'failed to start API');
     await shutdown('startup-failure', 1);

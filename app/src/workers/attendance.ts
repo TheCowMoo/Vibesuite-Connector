@@ -8,7 +8,6 @@ import { getProvider } from '../video';
 import { getList } from '../domain/listStore';
 import { getInvite } from '../domain/inviteStore';
 import { extractRecipients } from '../domain/invite';
-import { getConnection } from '../domain/connectionStore';
 import { getRecipients, listCampaigns } from '../domain/campaignStore';
 import { isCalendarResource, missingAudienceNote, pickInvitedEmails } from '../domain/sessionAudience';
 import { stateStore } from '../domain/stateStore';
@@ -22,6 +21,7 @@ import { forEachLimit, withRetry } from '../domain/concurrency';
 import { clearWorkspace, enterWorkspace } from '../domain/workspaceContext';
 import { DEFAULT_WORKSPACE_ID } from '../domain/workspace';
 import { applyWorkflowRules, autoAssignAiWorkflows } from '../domain/attendanceWorkflows';
+import { actionTargetForSession } from '../domain/actionTarget';
 import {
   buildAttendanceSegments,
   segmentEntries,
@@ -337,8 +337,9 @@ export async function dispatchSession(
   if (!report) throw new Error('no attendance report yet — run sync first');
 
   const segments = buildAttendanceSegments(report);
-  const actionConnectionId = session.attendanceActionConnectionId || session.connectionId;
-  const conn = actionConnectionId ? await getConnection(actionConnectionId) : null;
+  // The call's after-call setup (or, for calls from before setups, its action account).
+  const target = await actionTargetForSession(session);
+  const conn = target ? target.conn : null;
   const actions = conn ? effectiveAttendanceActions(session, conn) : null;
   const simpleWebhooks = session.attendanceResultWebhooks;
   const simpleWebhooksEnabled = hasResultWebhooks(simpleWebhooks);

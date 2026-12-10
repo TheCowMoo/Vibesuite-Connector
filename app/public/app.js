@@ -702,7 +702,6 @@
         if (c.ghlAuthType === 'oauth') {
           items += '<a class="menu__item" href="/oauth/ghl/start?connectionId=' + encodeURIComponent(c.id) + '">' + icon('link') + '<span>Connect Vibesuite</span></a>';
         }
-        items += menuBtn('attendanceAutomations', 'After-call action templates', 'sliders', c.id);
         items += menuBtn('verifyEmailTest', 'Test email verification', 'check', c.id);
         items += menuBtn('delete', 'Delete', 'trash', c.id, true);
       }
@@ -973,6 +972,11 @@
   var automationsId = null;
   /** Non-null when the after-call editor is editing this call, not the account template. */
   var automationsSessionId = null;
+  /** The setup whose template is open (null for a call's copy or a new setup). */
+  var automationsSetup = null;
+  var automationsSetupBorrowedId = null;
+  var automationsSessionFromSetup = false;
+  var automationsWebhookOnly = false;
   var editingRules = [];
   var CATALOG = [];
   var currentScope = 'calendar';
@@ -1017,6 +1021,20 @@
     };
   }
 
+  var automationsOriginalRuleIds = [];
+
+  /**
+   * Another account's rules after copying `rules` to it: rules from this account (same id) are
+   * replaced, rules removed here (`removedIds`) are dropped, new ones are added, and rules the
+   * account set up on its own are kept in place.
+   */
+  function mergeCopiedRules(existing, rules, removedIds) {
+    var byId = {};
+    rules.forEach(function (r) { byId[r.id] = r; });
+    var kept = (existing || []).filter(function (r) { return !byId[r.id] && removedIds.indexOf(r.id) === -1; });
+    return kept.concat(rules.map(function (r) { return JSON.parse(JSON.stringify(r)); }));
+  }
+
   function openAutomations(id) {
     var c = state.connections.filter(function (x) { return x.id === id; })[0];
     if (!c) return;
@@ -1027,6 +1045,14 @@
 
     var mode = c.ghlDeliveryMode || 'both';
     $$('#automationsBody input[name="deliveryMode"]').forEach(function (r) { r.checked = r.value === mode; });
+
+    // "Also apply to my other Google accounts": offered whenever there is another account to copy to.
+    automationsOriginalRuleIds = (c.rules || []).map(function (r) { return r.id; });
+    var others = state.connections.filter(function (x) { return x.id !== id; }).length;
+    $('#automationsApplyAllWrap').hidden = others === 0;
+    $('#automationsApplyAll').checked = false;
+    $('#automationsApplyAllHint').hidden = true;
+    $('#automationsApplyAllCount').textContent = '(' + others + ' more)';
 
     (CATALOG.length ? Promise.resolve() : loadCatalog()).then(function () {
       renderRules();
@@ -1518,6 +1544,12 @@
       .catch(function () { el.textContent = 'No sample available.'; });
   }
 
+  $('#automationsApplyAll').addEventListener('change', function () {
+    var hint = $('#automationsApplyAllHint');
+    hint.hidden = !this.checked;
+    if (this.checked && hint.scrollIntoView) hint.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+
   $('#addRuleBtn').addEventListener('click', function () {
     editingRules.push(newRule());
     renderRules();
@@ -1527,9 +1559,35 @@
     var checked = $('#automationsBody input[name="deliveryMode"]:checked');
     var mode = (checked && checked.value) || 'both';
     var body = { ghlDeliveryMode: mode, rules: editingRules };
-    api('/api/connections/' + automationsId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function () { closeModal('automations'); toast('Automations saved', 'success'); return load(); })
-      .catch(function (err) { toast(err.message, 'error'); });
+    var patch = function (connId, b) {
+      return api('/api/connections/' + connId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    };
+    var applyAll = $('#automationsApplyAll').checked;
+    var keptIds = editingRules.map(function (r) { return r.id; });
+    var removedIds = automationsOriginalRuleIds.filter(function (rid) { return keptIds.indexOf(rid) === -1; });
+    var others = applyAll ? state.connections.filter(function (x) { return x.id !== automationsId; }) : [];
+    var saveBtn = $('#automationsSave');
+    saveBtn.disabled = true;
+    patch(automationsId, body)
+      .then(function () {
+        // One account failing (e.g. no Vibesuite token for "Only update Vibesuite directly") must not stop the rest.
+        return Promise.all(others.map(function (o) {
+          return patch(o.id, { ghlDeliveryMode: mode, rules: mergeCopiedRules(o.rules, editingRules, removedIds) })
+            .then(function () { return null; }, function (err) { return (o.name || o.calendarId || 'An account') + ': ' + err.message; });
+        }));
+      })
+      .then(function (failures) {
+        failures = (failures || []).filter(Boolean);
+        closeModal('automations');
+        if (failures.length) {
+          toast('Saved here and on ' + (others.length - failures.length) + ' of ' + others.length + ' other accounts. Not saved: ' + failures.join('; '), 'error');
+        } else {
+          toast(others.length ? 'Automations saved on all ' + (others.length + 1) + ' Google accounts' : 'Automations saved', 'success');
+        }
+        return load();
+      })
+      .catch(function (err) { toast(err.message, 'error'); })
+      .then(function () { saveBtn.disabled = false; });
   });
 
   /* ---- List actions (event delegation) ---- */
@@ -1551,8 +1609,6 @@
       openEdit(id);
     } else if (action === 'automations') {
       openAutomations(id);
-    } else if (action === 'attendanceAutomations') {
-      openAttendanceAutomations(id);
     } else if (action === 'verifyEmailTest') {
       openVerifyEmailTest(id);
     } else if (action === 'delete') {
@@ -2376,24 +2432,79 @@
     return 'Zoom';
   }
 
-  function renderAttendanceActionsMenu() {
-    var menu = document.getElementById('attendanceActionsMenu');
-    if (!menu) return;
-    var conns = state.connections || [];
-    if (!conns.length) {
-      menu.innerHTML = '<p class="muted" style="padding:0.5rem 0.6rem">Add a Google account first.</p>';
+  /* ---- After-call setups: what happens to attendees, separate from the Google account ---- */
+  var callSetups = [];
+  var callSetupUsage = {};
+
+  function loadCallSetups() {
+    return api('/api/call-setups').then(function (d) {
+      callSetups = d.setups || [];
+      callSetupUsage = d.usage || {};
+      return callSetups;
+    });
+  }
+
+  function callSetupById(id) {
+    if (!id) return null;
+    return callSetups.filter(function (x) { return x.id === id; })[0] || null;
+  }
+
+  function connectionName(id) {
+    var c = (state.connections || []).filter(function (x) { return x.id === id; })[0];
+    return c ? c.name : 'a linked Google account';
+  }
+
+  function callSetupDetail(setup) {
+    if (setup.method === 'webhook') {
+      var labels = resultWebhookLabels(setup.resultWebhooks);
+      var bits = [];
+      if (labels.length) bits.push('Webhooks: ' + labels.join(', '));
+      if (setup.actions && setup.actions.roster && setup.actions.roster.url) bits.push('Call report webhook');
+      return bits.join(' · ') || 'No webhook URLs yet';
+    }
+    if (setup.credentialsConnectionId) return 'Vibesuite login from ' + connectionName(setup.credentialsConnectionId);
+    return setup.ghlLocationId ? 'Location ' + setup.ghlLocationId : 'No location yet';
+  }
+
+  function renderCallSetupsList() {
+    var el = document.getElementById('callSetupsList');
+    if (!el) return;
+    if (!callSetups.length) {
+      el.innerHTML = '<p class="muted">No setups yet. Create one, then choose it when you add a call.</p>';
       return;
     }
-    menu.innerHTML = conns.map(function (c) {
-      return '<button type="button" class="menu__item" data-attendance-actions="' + esc(c.id) + '">' +
-        icon('sliders') + '<span>' + esc(c.name) + '</span></button>';
+    el.innerHTML = callSetups.map(function (setup) {
+      var used = callSetupUsage[setup.id] || 0;
+      return '<div class="conn">' +
+        '<div class="conn__main">' +
+          '<div class="conn__head"><span class="conn__name">' + esc(setup.name) + '</span>' +
+            '<span class="chip chip--neutral">' + (setup.method === 'webhook' ? 'Webhooks' : 'Vibesuite API') + '</span></div>' +
+          '<div class="conn__meta">' +
+            badge(used ? 'Used by ' + used + ' call' + (used === 1 ? '' : 's') : 'Not used yet') +
+            badge(callSetupDetail(setup)) +
+          '</div>' +
+        '</div>' +
+        '<div class="conn__actions">' +
+          '<button type="button" class="btn btn--ghost btn--sm" data-setup-action="edit" data-setup-id="' + esc(setup.id) + '">Edit</button>' +
+          '<button type="button" class="btn btn--ghost btn--sm" data-setup-action="delete" data-setup-id="' + esc(setup.id) + '">Delete</button>' +
+        '</div>' +
+      '</div>';
     }).join('');
+  }
+
+  function openCallSetups() {
+    renderCallSetupsList();
+    openModal('callSetups');
+    loadCallSetups().then(renderCallSetupsList).catch(function (e) { toast(e.message, 'error'); });
   }
 
   function loadAttendance() {
     document.getElementById('sessionsList').innerHTML = skeletonCards(3);
-    renderAttendanceActionsMenu();
-    return api('/api/sessions').then(function (d) {
+    return Promise.all([
+      api('/api/sessions'),
+      loadCallSetups().catch(function () { return callSetups; })
+    ]).then(function (results) {
+      var d = results[0];
       attendanceSessions = d.sessions || [];
       renderAttendanceSummary(attendanceSessions);
       renderSessions(attendanceSessions);
@@ -2425,9 +2536,9 @@
           '<div class="conn__meta">' +
             '<span class="conn__cal">' + icon('video') + esc(providerLabel(s.provider)) + ' ' + esc(s.sessionType || 'meeting') + ' · ' + esc(s.externalId) + '</span>' +
             badge(prettyDateZ(s.startTime)) +
-            badge(sessionActionConnection(s)
-              ? 'Actions: ' + sessionActionConnection(s).name
-              : (hasSessionResultWebhooks(s) ? 'Post-call webhooks' : 'No action account')) +
+            badge(sessionActionSource(s)
+              ? 'Actions: ' + sessionActionSource(s).name
+              : (hasSessionResultWebhooks(s) ? 'Post-call webhooks' : 'No after-call setup')) +
           '</div>' +
           (s.error ? '<div class="muted" style="font-size:0.8rem">' + esc(s.error) + '</div>' : '') +
           ((s.warnings || []).length
@@ -2496,11 +2607,14 @@
         return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>';
       }).join('');
       connSel.value = s.connectionId || '';
-      var actionSel = document.getElementById('editSessionActionConnection');
-      actionSel.innerHTML = '<option value="">Same as Google account</option>' + (state.connections || []).map(function (c) {
-        return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>';
-      }).join('');
-      editSessionActionOriginal = s.attendanceActionConnectionId || '';
+      var actionSel = document.getElementById('editSessionActionSetup');
+      var legacyConn = sessionActionConnection(s);
+      actionSel.innerHTML = '<option value="">None</option>' +
+        (legacyConn ? '<option value="__legacy">' + esc(legacyConn.name) + ' (older account template)</option>' : '') +
+        callSetups.map(function (setup) {
+          return '<option value="' + esc(setup.id) + '">' + esc(setup.name) + '</option>';
+        }).join('');
+      editSessionActionOriginal = s.attendanceActionSetupId || (legacyConn ? '__legacy' : '');
       actionSel.value = editSessionActionOriginal;
       api('/api/lists').then(function (d) {
         var listSel = document.getElementById('editSessionList');
@@ -2535,12 +2649,13 @@
   function saveEditSession() {
     if (!editingSessionId) return;
     var id = editingSessionId;
-    var actionId = document.getElementById('editSessionActionConnection').value || null;
+    var actionValue = document.getElementById('editSessionActionSetup').value;
+    var actionChanged = actionValue !== (editSessionActionOriginal || '');
     var body = {
       sessionType: document.getElementById('editSessionType').value,
-      externalId: document.getElementById('editSessionId').value.trim(),
-      attendanceActionConnectionId: actionId
+      externalId: document.getElementById('editSessionId').value.trim()
     };
+    if (actionChanged && actionValue !== '__legacy') body.attendanceActionSetupId = actionValue || null;
     // Only send the host when the picker actually loaded; otherwise an API hiccup would clear it.
     if (!document.getElementById('editSessionHostWrap').hidden) {
       body.zoomUserId = document.getElementById('editSessionHost').value || null;
@@ -2571,12 +2686,13 @@
         .catch(function (e) { toast(e.message, 'error'); });
     };
 
-    var actionChanged = (actionId || '') !== (editSessionActionOriginal || '');
     if (actionChanged && session && session.attendanceActions) {
       confirmDialog(
-        'Reload after-call actions?',
-        'Changing the action account replaces this call\'s custom tags, workflows and rules with that account\'s current template.',
-        'Reload and save'
+        actionValue ? 'Reload after-call actions?' : 'Turn off after-call actions?',
+        actionValue
+          ? 'Changing the setup replaces this call\'s custom tags, workflows and rules with that setup\'s current actions.'
+          : 'This call will no longer tag people, add them to workflows or send webhooks after the call.',
+        actionValue ? 'Reload and save' : 'Turn off and save'
       ).then(function (ok) { if (ok) save(); });
       return;
     }
@@ -2584,10 +2700,15 @@
   }
 
   function afterCallSummaryLine(session) {
-    var conn = sessionActionConnection(session);
+    var conn = sessionActionSource(session);
     var actions = conn ? (sessionActionSettings(session) || {}) : {};
     var parts = [];
-    if (conn) {
+    if (conn && conn.webhookOnly) {
+      parts.push('Webhooks via ' + conn.name);
+      if (actions.roster && actions.roster.url) parts.push('Call report webhook on');
+      var onlyHooks = (actions.rules || []).filter(function (r) { return r.enabled !== false; });
+      if (onlyHooks.length) parts.push(onlyHooks.length + ' per-person webhook' + (onlyHooks.length === 1 ? '' : 's'));
+    } else if (conn) {
       var mode = actions.deliveryMode || 'both';
       parts.push('Actions via ' + conn.name);
       parts.push(mode === 'webhook' ? 'Tags off' : 'Tags on');
@@ -2606,7 +2727,7 @@
     var webhookLabels = resultWebhookLabels(session.attendanceResultWebhooks);
     if (webhookLabels.length) parts.push('Webhooks: ' + webhookLabels.join(', '));
     if (!parts.length) {
-      return conn ? 'No after-call actions configured.' : 'Choose an action account or add post-call webhooks.';
+      return conn ? 'No after-call actions configured.' : 'Choose an after-call setup or add post-call webhooks.';
     }
     return parts.join(' · ');
   }
@@ -2618,11 +2739,11 @@
     var error = session.rosterError
       ? '<div class="session-status__error">Call report failed: ' + esc(session.rosterError) + '</div>'
       : '';
-    var conn = sessionActionConnection(session);
+    var conn = sessionActionSource(session);
     var webhooks = '<button type="button" class="link-btn" data-session-action="webhooks">Post-call webhooks</button>';
     var manage = conn
       ? '<button type="button" class="link-btn" data-session-action="manage">Manage actions</button>'
-      : '<button type="button" class="link-btn" data-session-action="edit">Choose action account</button>';
+      : '<button type="button" class="link-btn" data-session-action="edit">Choose after-call setup</button>';
 
     return '<div class="session-status">' +
       '<div>' +
@@ -2638,7 +2759,7 @@
   function configureSessionPrimary(session, attendance) {
     var btn = document.getElementById('sessionDispatch');
     if (!btn) return;
-    var conn = sessionActionConnection(session);
+    var conn = sessionActionSource(session);
     if (!attendance) {
       btn.textContent = 'Sync';
       btn.dataset.sessionAction = 'sync';
@@ -2902,10 +3023,21 @@
     return (state.connections || []).filter(function (c) { return c.id === session.connectionId; })[0] || null;
   }
 
+  /** Calls from before setups: the Google account whose action template they copied. */
   function sessionActionConnection(session) {
-    var id = session.attendanceActionConnectionId || session.connectionId;
+    if (session.attendanceActionSetupId) return null;
+    var id = session.attendanceActionConnectionId || (session.attendanceActions ? session.connectionId : null);
     if (!id) return null;
     return (state.connections || []).filter(function (c) { return c.id === id; })[0] || null;
+  }
+
+  /** Where a call's after-call actions come from: its setup, or (older calls) a Google account. */
+  function sessionActionSource(session) {
+    var setup = callSetupById(session.attendanceActionSetupId);
+    if (setup) return { name: setup.name, setup: setup, webhookOnly: setup.method === 'webhook' };
+    var conn = sessionActionConnection(session);
+    if (conn) return { name: conn.name, conn: conn, webhookOnly: false };
+    return null;
   }
 
   var RESULT_WEBHOOK_LABELS = {
@@ -2928,9 +3060,11 @@
     return resultWebhookLabels(session && session.attendanceResultWebhooks).length > 0;
   }
 
-  /** The call's snapshot, or the action account's template for calls created before snapshots. */
+  /** The call's own copy, else its setup's actions, else (older calls) the account template. */
   function sessionActionSettings(session) {
     if (session.attendanceActions) return session.attendanceActions;
+    var setup = callSetupById(session.attendanceActionSetupId);
+    if (setup) return setup.actions;
     var conn = sessionActionConnection(session);
     if (!conn) return null;
     return {
@@ -2967,13 +3101,16 @@
   }
 
   function workflowSectionHTML(session, attendance) {
-    var conn = sessionActionConnection(session);
+    var conn = sessionActionSource(session);
     var actions = sessionActionSettings(session);
     var workflows = actions && actions.workflows ? actions.workflows : [];
     var h = '';
 
     if (!conn) {
-      return '<p class="muted">Choose an after-call action account for this call to run workflows.</p>';
+      return '<p class="muted">Choose an after-call setup for this call to run workflows.</p>';
+    }
+    if (conn.webhookOnly) {
+      return '<p class="muted">This call\'s setup sends webhooks only. Choose a setup that uses the Vibesuite API to add people to workflows.</p>';
     }
     if (!workflows.length) {
       return '<p class="muted">No workflows are connected for this call.</p>' +
@@ -3217,25 +3354,22 @@
   function openSessionWorkflowAutomations(seed, options) {
     var session = attendanceSessions.filter(function (s) { return s.id === currentSessionId; })[0];
     var open = function (s) {
-      var actionId = s && (s.attendanceActionConnectionId || s.connectionId);
-      if (!s || !actionId) {
-        toast('Choose an after-call action account before creating a workflow rule', 'error');
-        return;
-      }
-      var conn = (state.connections || []).filter(function (c) { return c.id === actionId; })[0];
-      if (conn) {
-        openAttendanceAutomations(actionId, seed, options, s);
-        return;
-      }
-      api('/api/connections/' + actionId).then(function (d) {
-        if (!d.connection) {
-          toast('Action account not found', 'error');
+      if (!s) return;
+      var go = function () {
+        var src = sessionActionSource(s);
+        if (!src) {
+          toast(s.attendanceActionSetupId
+            ? 'The after-call setup for this call was not found'
+            : 'Choose an after-call setup for this call first', 'error');
           return;
         }
-        state.connections = state.connections || [];
-        state.connections.push(d.connection);
-        openAttendanceAutomations(actionId, seed, options, s);
-      }).catch(function (e) { toast(e.message, 'error'); });
+        openAttendanceAutomations({ session: s, setup: src.setup, conn: src.conn }, seed, options);
+      };
+      if (s.attendanceActionSetupId && !callSetupById(s.attendanceActionSetupId)) {
+        loadCallSetups().then(go).catch(function (e) { toast(e.message, 'error'); });
+        return;
+      }
+      go();
     };
     if (session) {
       open(session);
@@ -3359,19 +3493,24 @@
 
   function populateSessionSelects() {
     var connSel = document.getElementById('sessionConnection');
-    var actionSel = document.getElementById('sessionActionConnection');
     connSel.innerHTML = '<option value="">None</option>';
-    actionSel.innerHTML = '<option value="">Same as Google account</option>';
     state.connections.forEach(function (c) {
       var o = document.createElement('option');
       o.value = c.id;
       o.textContent = c.name;
       connSel.appendChild(o);
-      var a = document.createElement('option');
-      a.value = c.id;
-      a.textContent = c.name;
-      actionSel.appendChild(a);
     });
+    var fillSetups = function () {
+      var setupSel = document.getElementById('sessionActionSetup');
+      var picked = setupSel.value;
+      setupSel.innerHTML = '<option value="">None</option>' + callSetups.map(function (setup) {
+        return '<option value="' + esc(setup.id) + '">' + esc(setup.name) + '</option>';
+      }).join('');
+      if (picked && callSetupById(picked)) setupSel.value = picked;
+      else if (callSetups.length === 1) setupSel.value = callSetups[0].id;
+    };
+    fillSetups();
+    loadCallSetups().then(fillSetups).catch(function () {});
     renderSessionZoomHosts();
     api('/api/zoom/accounts').then(function (d) {
       zoomAccounts = d.accounts || [];
@@ -3419,7 +3558,7 @@
       startTime: fd.get('startTime'),
       endTime: fd.get('endTime'),
       connectionId: fd.get('connectionId') || undefined,
-      attendanceActionConnectionId: fd.get('attendanceActionConnectionId') || undefined,
+      attendanceActionSetupId: fd.get('attendanceActionSetupId') || undefined,
       zoomUserId: fd.get('zoomUserId') || undefined,
       joinUrl: fd.get('joinUrl') || undefined,
       inviteId: fd.get('inviteId') || undefined
@@ -3457,20 +3596,33 @@
   });
   document.getElementById('sessionEdit').addEventListener('click', openEditSession);
   document.getElementById('editSessionSave').addEventListener('click', saveEditSession);
-  document.getElementById('attendanceActionsBtn').addEventListener('click', function () {
-    var conns = state.connections || [];
-    if (conns.length === 1) {
-      openAttendanceAutomations(conns[0].id);
+  document.getElementById('callSetupsBtn').addEventListener('click', openCallSetups);
+  document.getElementById('callSetupNew').addEventListener('click', function () {
+    closeModal('callSetups');
+    openAttendanceAutomations({});
+  });
+  document.getElementById('callSetupsList').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-setup-action]');
+    if (!btn) return;
+    var setup = callSetupById(btn.getAttribute('data-setup-id'));
+    if (!setup) return;
+    if (btn.getAttribute('data-setup-action') === 'edit') {
+      closeModal('callSetups');
+      openAttendanceAutomations({ setup: setup });
       return;
     }
-    renderAttendanceActionsMenu();
-    toggleMenu(this);
-  });
-  document.getElementById('attendanceActionsMenu').addEventListener('click', function (e) {
-    var btn = e.target.closest('[data-attendance-actions]');
-    if (!btn) return;
-    closeAllMenus();
-    openAttendanceAutomations(btn.getAttribute('data-attendance-actions'));
+    var used = callSetupUsage[setup.id] || 0;
+    if (used) {
+      toast(used + (used === 1 ? ' call uses' : ' calls use') + ' this setup. Choose another setup for ' + (used === 1 ? 'it' : 'them') + ' first.', 'error');
+      return;
+    }
+    confirmDialog('Delete “' + setup.name + '”?', 'No call uses this setup. This cannot be undone.', 'Delete').then(function (ok) {
+      if (!ok) return;
+      api('/api/call-setups/' + encodeURIComponent(setup.id), { method: 'DELETE' })
+        .then(function () { toast('Setup deleted', 'success'); return loadCallSetups(); })
+        .then(renderCallSetupsList)
+        .catch(function (err) { toast(err.message, 'error'); });
+    });
   });
 
   document.getElementById('sessionsList').addEventListener('click', function (e) {
@@ -3521,14 +3673,15 @@
     var summary = document.getElementById('attendanceActionsSummary');
     if (!summary) return;
     var checked = document.querySelector('#attendanceAutomationsBody input[name="attendanceDeliveryMode"]:checked');
-    var mode = (checked && checked.value) || 'both';
-    var parts = [mode === 'webhook' ? 'Tags off' : 'Tags on'];
-    var rules = editingWorkflowRules.filter(function (r) { return r.enabled !== false; });
-    if (rules.length) parts.push(rules.length + ' workflow rule' + (rules.length === 1 ? '' : 's'));
+    var mode = automationsWebhookOnly ? 'webhook' : ((checked && checked.value) || 'both');
+    var parts = [automationsWebhookOnly ? 'Webhooks only' : mode === 'webhook' ? 'Tags off' : 'Tags on'];
+    var rules = automationsWebhookOnly ? [] : editingWorkflowRules.filter(function (r) { return r.enabled !== false; });
+    if (automationsWebhookOnly) { /* workflows need the Vibesuite API */ }
+    else if (rules.length) parts.push(rules.length + ' workflow rule' + (rules.length === 1 ? '' : 's'));
     else if (editingWorkflows.length) parts.push('No workflow rules');
     else parts.push('No workflows');
     var ai = document.getElementById('attAiEnabled');
-    if (ai && ai.checked && editingWorkflows.length) {
+    if (!automationsWebhookOnly && ai && ai.checked && editingWorkflows.length) {
       parts.push('AI: ' + (document.getElementById('attAiMode').value === 'auto' ? 'automatic' : 'review first'));
     }
     var roster = document.getElementById('attRosterUrl');
@@ -3541,7 +3694,7 @@
     if (hint) {
       var advanced = [];
       if (mode === 'api') advanced.push('tags via API only');
-      else if (mode === 'webhook') advanced.push('tags via webhooks only');
+      else if (mode === 'webhook' && !automationsWebhookOnly) advanced.push('tags via webhooks only');
       if (hooks.length) advanced.push(hooks.length + ' webhook rule' + (hooks.length === 1 ? '' : 's'));
       hint.textContent = advanced.length ? advanced.join(' · ') : 'Defaults';
     }
@@ -3561,24 +3714,102 @@
     };
   }
 
-  function openAttendanceAutomations(id, seed, options, session) {
-    var c = state.connections.filter(function (x) { return x.id === id; })[0];
-    if (!c) return;
-    automationsId = id;
+  function currentSetupMethod() {
+    var r = document.querySelector('#setupConnectionSection input[name="setupMethod"]:checked');
+    return r && r.value === 'webhook' ? 'webhook' : 'api';
+  }
+
+  function refreshSetupTokenFields() {
+    var own = document.getElementById('setupOwnToken').checked;
+    document.getElementById('setupTokenFields').hidden = !!automationsSetupBorrowedId && !own;
+  }
+
+  /** Webhook-only setups have no Vibesuite login, so tags, workflows and AI are hidden. */
+  function applyWebhookOnlyLayout() {
+    var only = automationsWebhookOnly;
+    document.getElementById('attApiOnlySections').hidden = only;
+    document.getElementById('attDeliveryModeWrap').hidden = only;
+    document.getElementById('setupApiFields').hidden = only;
+    document.getElementById('attRosterHeading').textContent = only
+      ? 'Send the call report to a webhook (optional)'
+      : '3. Send the call report to a webhook (optional)';
+    var rosterHint = document.getElementById('attRosterHint');
+    if (!rosterHint.dataset.full) rosterHint.dataset.full = rosterHint.textContent;
+    rosterHint.textContent = only
+      ? 'One POST per call with everyone in the report (attended, brief visit, no-show and walk-in) in one flat list.'
+      : rosterHint.dataset.full;
+    document.getElementById('setupWebhooksHint').textContent = only
+      ? 'One POST per person to the URL for their result, for example a Vibesuite inbound webhook. Leave a field blank to turn that result off.'
+      : 'Optional. One POST per person to the URL for their result, alongside the tags and workflows below.';
+  }
+
+  function fillSetupConnection(setup) {
+    document.getElementById('setupName').value = setup ? setup.name : '';
+    var method = setup ? setup.method : 'api';
+    $$('#setupConnectionSection input[name="setupMethod"]').forEach(function (r) { r.checked = r.value === method; });
+    document.getElementById('setupLocationId').value = (setup && setup.ghlLocationId) || '';
+    document.getElementById('setupApiToken').value = '';
+    document.getElementById('setupApiToken').placeholder = setup && setup.ghlApiTokenSet ? 'Leave blank to keep the stored token' : '';
+    document.getElementById('setupApiTokenHint').textContent = setup && setup.ghlApiTokenSet ? 'A token is stored.' : '';
+    automationsSetupBorrowedId = (setup && setup.credentialsConnectionId) || null;
+    var note = document.getElementById('setupBorrowedNote');
+    note.hidden = !automationsSetupBorrowedId;
+    note.textContent = automationsSetupBorrowedId
+      ? 'Uses the Vibesuite login from the Google account “' + connectionName(automationsSetupBorrowedId) + '”.'
+      : '';
+    document.getElementById('setupOwnTokenWrap').hidden = !automationsSetupBorrowedId;
+    document.getElementById('setupOwnToken').checked = false;
+    refreshSetupTokenFields();
+    var hooks = (setup && setup.resultWebhooks) || {};
+    document.getElementById('setupHookAttended').value = hooks.attended || '';
+    document.getElementById('setupHookPartial').value = hooks.partial || '';
+    document.getElementById('setupHookNoShow').value = hooks.noShow || '';
+    document.getElementById('setupHookNotInvited').value = hooks.notInvited || '';
+  }
+
+  /**
+   * One editor for after-call actions. ctx.session edits that call's own copy; otherwise it edits
+   * the template of ctx.setup, or creates a new setup when ctx.setup is absent.
+   */
+  function openAttendanceAutomations(ctx, seed, options) {
+    ctx = ctx || {};
+    var session = ctx.session || null;
+    var setup = ctx.setup || null;
+    var c = ctx.conn || null;
+    var editingSetup = !session;
     automationsSessionId = session ? session.id : null;
-    var source = session && session.attendanceActions ? session.attendanceActions : attendanceSettingsFromConnection(c);
+    automationsSetup = editingSetup ? setup : null;
+    automationsSessionFromSetup = !!(session && setup);
+    var sourceName = setup ? setup.name : c ? c.name : 'New setup';
+    var source = session && session.attendanceActions ? session.attendanceActions
+      : setup ? setup.actions
+      : c ? attendanceSettingsFromConnection(c)
+      : { deliveryMode: 'both', workflows: [], workflowRules: [], rules: [] };
     document.getElementById('attendanceAutomationsTitle').textContent = session
       ? 'After-call actions · ' + session.title
-      : 'After-call action template · ' + c.name;
+      : setup ? 'After-call setup · ' + setup.name : 'New after-call setup';
     var scope = document.getElementById('attendanceActionsScope');
     var scopeActions = document.getElementById('attendanceActionsScopeActions');
     if (scope) {
       scope.textContent = session
-        ? 'This is a copy for this call only. Tags, workflows and the report webhook run through ' + c.name + '.'
-        : 'These are the defaults for new calls using ' + c.name + '. Existing calls keep their own copies.';
+        ? (setup
+          ? 'This is a copy for this call only, taken from the setup “' + setup.name + '”. Changes here do not change the setup.'
+          : 'This is a copy for this call only. Tags, workflows and the report webhook run through ' + c.name + '.')
+        : setup
+          ? 'Calls you add or switch to this setup from now on get these actions. Calls already using it keep their own copies.'
+          : 'Name the setup, choose how results reach Vibesuite, then choose what happens after each call.';
     }
     if (scopeActions) scopeActions.hidden = !session;
-    document.getElementById('attendanceAutomationsSave').textContent = session ? 'Save for this call' : 'Save actions';
+    document.getElementById('attendanceLoadAccountTemplate').textContent = setup
+      ? 'Reset to the setup\'s actions'
+      : 'Copy current account template';
+    document.getElementById('attendanceAutomationsSave').textContent = session
+      ? 'Save for this call'
+      : setup ? 'Save setup' : 'Create setup';
+    document.getElementById('setupConnectionSection').hidden = !editingSetup;
+    if (editingSetup) fillSetupConnection(setup);
+    automationsWebhookOnly = editingSetup ? currentSetupMethod() === 'webhook' : !!(setup && setup.method === 'webhook');
+    applyWebhookOnlyLayout();
     pendingWorkflowSeed = seed || null;
     editingRules = (source.rules || []).map(function (r) { return JSON.parse(JSON.stringify(r)); });
     editingWorkflows = (source.workflows || []).map(function (w) { return JSON.parse(JSON.stringify(w)); });
@@ -3627,7 +3858,7 @@
       refreshAttendanceActionsSummary();
       pendingWorkflowSeed = null;
       document.getElementById('attendanceSnapshot').textContent = JSON.stringify({
-        event: 'attendance.result', sessionId: 'sess_…', provider: 'zoom', title: session ? session.title : c.name,
+        event: 'attendance.result', sessionId: 'sess_…', provider: 'zoom', title: session ? session.title : sourceName,
         segment: 'no_show', invited: false, invitedSource: 'campaign',
         email: 'person@example.com', status: 'no_show',
         segmentCounts: { invited: 142, attended: 65, partial: 33, noShow: 44, notInvited: 17, attendanceRate: 69 },
@@ -3637,7 +3868,7 @@
         timestamp: new Date().toISOString()
       }, null, 2);
       document.getElementById('attendanceRosterSnapshot').textContent = JSON.stringify({
-        event: 'attendance.call', version: 1, sessionId: 'sess_…', sessionTitle: session ? session.title : c.name,
+        event: 'attendance.call', version: 1, sessionId: 'sess_…', sessionTitle: session ? session.title : sourceName,
         provider: 'zoom', invitedSource: 'campaign',
         counts: { invited: 142, attended: 65, partial: 33, noShow: 44, notInvited: 17, attendanceRate: 69 },
         count: 159,
@@ -3691,10 +3922,25 @@
   $$('#attendanceAutomationsBody input[name="attendanceDeliveryMode"]').forEach(function (radio) {
     radio.addEventListener('change', refreshAttendanceActionsSummary);
   });
+  $$('#setupConnectionSection input[name="setupMethod"]').forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      automationsWebhookOnly = currentSetupMethod() === 'webhook';
+      applyWebhookOnlyLayout();
+      refreshAttendanceActionsSummary();
+    });
+  });
+  document.getElementById('setupOwnToken').addEventListener('change', refreshSetupTokenFields);
 
   document.getElementById('attendanceAutomationsSave').addEventListener('click', function () {
     var checked = document.querySelector('#attendanceAutomationsBody input[name="attendanceDeliveryMode"]:checked');
-    var mode = (checked && checked.value) || 'both';
+    var mode = automationsWebhookOnly ? 'webhook' : ((checked && checked.value) || 'both');
+    var editingSetup = !automationsSessionId;
+    var setupName = document.getElementById('setupName').value.trim();
+    if (editingSetup && !setupName) {
+      toast('Give the setup a name', 'error');
+      document.getElementById('setupName').focus();
+      return;
+    }
 
     var workflows = editingWorkflows.map(function (w) {
       var workflowId = (w.workflowId || '').trim();
@@ -3763,7 +4009,7 @@
       toast('AI max attendees must be 0 or more', 'error');
       return;
     }
-    var aiEnabled = document.getElementById('attAiEnabled').checked;
+    var aiEnabled = document.getElementById('attAiEnabled').checked && !automationsWebhookOnly;
     if (aiEnabled && !workflows.length) {
       toast('Add at least one workflow before enabling AI routing', 'error');
       return;
@@ -3795,10 +4041,26 @@
       clearAttendanceRosterToken: document.getElementById('attRosterClearToken').checked
     };
     var sessionId = automationsSessionId;
+    var setupBeingEdited = automationsSetup;
+    if (editingSetup) {
+      body.name = setupName;
+      body.method = currentSetupMethod();
+      if (body.method === 'api' && (!automationsSetupBorrowedId || document.getElementById('setupOwnToken').checked)) {
+        body.ghlLocationId = document.getElementById('setupLocationId').value.trim();
+        body.ghlApiToken = document.getElementById('setupApiToken').value.trim();
+        if (automationsSetupBorrowedId) body.credentialsConnectionId = null;
+      }
+      body.resultWebhooks = {
+        attended: document.getElementById('setupHookAttended').value.trim(),
+        partial: document.getElementById('setupHookPartial').value.trim(),
+        noShow: document.getElementById('setupHookNoShow').value.trim(),
+        notInvited: document.getElementById('setupHookNotInvited').value.trim()
+      };
+    }
     var endpoint = sessionId
       ? '/api/sessions/' + sessionId + '/attendance-actions'
-      : '/api/connections/' + automationsId;
-    var method = sessionId ? 'PUT' : 'PATCH';
+      : setupBeingEdited ? '/api/call-setups/' + encodeURIComponent(setupBeingEdited.id) : '/api/call-setups';
+    var method = sessionId ? 'PUT' : setupBeingEdited ? 'PATCH' : 'POST';
     withBusy(document.getElementById('attendanceAutomationsSave'), api(endpoint, {
       method: method,
       headers: { 'Content-Type': 'application/json' },
@@ -3813,10 +4075,8 @@
             if (currentSessionId === sessionId) openSession(sessionId);
           });
         }
-        toast('After-call actions saved', 'success');
-        return load().then(function () {
-          if (currentSessionId && !document.getElementById('sessionDetail').hidden) openSession(currentSessionId);
-        });
+        toast(setupBeingEdited ? 'Setup saved' : 'Setup created. Choose it when you add or edit a call.', 'success');
+        openCallSetups();
       })
       .catch(function (err) { toast(err.message, 'error'); });
   });
@@ -3828,7 +4088,7 @@
       .then(function (r) {
         replaceSessionRecord(r.session);
         closeModal('attendanceAutomations');
-        toast('Copied the account template to this call', 'success');
+        toast(automationsSessionFromSetup ? 'This call is back to the setup\'s actions' : 'Copied the account template to this call', 'success');
         return loadAttendance().then(function () {
           if (currentSessionId === sessionId) openSession(sessionId);
         });
@@ -7131,6 +7391,9 @@
       out += '<button class="btn btn--ghost btn--sm" data-action="campSend" data-id="' + id + '">Send a batch</button>';
     }
 
+    if (campaignFullyEditable(c)) {
+      items += menuBtn('campEdit', 'Edit campaign', 'sliders', c.id);
+    }
     var live = c.status !== 'completed' && c.status !== 'ended';
     if (live) {
       items += menuBtn('campZoomHost', c.zoomUserId ? 'Change Zoom host' : 'Add Zoom host', 'video', c.id);
@@ -7591,8 +7854,10 @@
             }).join('')
           : '<span class="muted">This list hasn’t been sorted into groups yet — press Sort into groups on the Contact lists page.</span>';
         $$('#campSegments input[data-seg]').forEach(function (cb) {
+          if (campPendingSegments && campPendingSegments.indexOf(cb.dataset.seg) !== -1) cb.checked = true;
           cb.addEventListener('change', refreshCampAudience);
         });
+        campPendingSegments = null;
         refreshCampAudience();
       })
       .catch(function () {
@@ -7928,7 +8193,68 @@
     renderCampVariants();
   }
 
-  function openCampaignWizard() {
+  /** Everything about a campaign can change until sending begins; then the audience is frozen. */
+  function campaignFullyEditable(c) {
+    return !!c && (c.status === 'draft' || c.status === 'scheduled') && !c.startedAt;
+  }
+
+  /** The id of the campaign the builder is editing, or null when it is creating one. */
+  var editingCampaignId = null;
+  var editingCampaignStatus = null;
+  /** Groups to tick once the list's groups have loaded (editing only). */
+  var campPendingSegments = null;
+
+  /** Event times are stored as the builder's local "YYYY-MM-DDTHH:mm"; older ones may be ISO. */
+  function campEventInput(value) {
+    var text = String(value || '');
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(text)) return text.slice(0, 16);
+    var d = new Date(text);
+    return isNaN(d.getTime()) ? '' : campLocalInput(d);
+  }
+
+  function ensureOption(select, value, label) {
+    if (!value) return;
+    var exists = Array.prototype.some.call(select.options, function (o) { return o.value === value; });
+    if (!exists) {
+      var o = document.createElement('option');
+      o.value = value;
+      o.textContent = label;
+      select.appendChild(o);
+    }
+    select.value = value;
+  }
+
+  /** Put the campaign's own accounts, percentages and caps back on the sender rows. */
+  function applyCampSenders(senders) {
+    var byId = {};
+    senders.forEach(function (s) { if (s.enabled !== false) byId[s.connectionId] = s; });
+    var rows = campSenderRows();
+    var picked = rows.filter(function (row) { return !!byId[row.dataset.conn]; });
+    if (!picked.length) return;
+    var percents = campApportion(100, picked.map(function (row) {
+      var share = Number(byId[row.dataset.conn].share);
+      return Number.isFinite(share) && share > 0 ? share : 1;
+    }));
+    rows.forEach(function (row) {
+      var sender = byId[row.dataset.conn];
+      row.querySelector('[data-pick]').checked = !!sender;
+      row.querySelector('[data-quota]').value = sender && sender.quota ? String(sender.quota) : '';
+      setCampSenderPercent(row, sender ? percents[picked.indexOf(row)] : 0);
+      syncCampSenderRow(row);
+    });
+    syncCampSplitEvenButton();
+    applyCampSenderAllocation(null);
+    refreshCampDomainWarn();
+  }
+
+  function openCampaignWizard(camp) {
+    // Also used directly as a click handler, so an event object means "new campaign".
+    if (!camp || !camp.id) camp = null;
+    editingCampaignId = camp ? camp.id : null;
+    editingCampaignStatus = camp ? camp.status : null;
+    campPendingSegments = camp ? (camp.segments || []).slice() : null;
+    document.getElementById('newCampaignTitle').textContent = camp ? 'Edit campaign' : 'New campaign';
+    document.getElementById('campSave').textContent = camp ? 'Save changes' : 'Create campaign';
     document.getElementById('campList').innerHTML = campLists.length
       ? campLists.map(function (l) {
           return '<option value="' + esc(l.id) + '">' + esc(l.name) + (l.hasResult ? '' : ' — not sorted into groups yet') + '</option>';
@@ -7964,7 +8290,10 @@
     resetCampVariants();
     refreshCampBatchUi();
 
+    if (camp) fillCampaignWizard(camp);
+
     renderCampSenderRows();
+    if (camp) applyCampSenders(camp.senders || []);
     loadCampaignSegments();
     if (!deliverabilityData) loadDeliverability();
     else refreshCampDomainWarn();
@@ -7979,6 +8308,105 @@
     refreshTimeHints();
 
     openModal('newCampaign');
+  }
+
+  /**
+   * Save the builder over an existing, not-yet-started campaign. Optional fields the builder left
+   * empty are sent as null so they are really cleared. A future start goes through /schedule, which
+   * owns that validation; switching back to "start when I press Begin" returns it to a draft.
+   */
+  function saveCampaignEdits(btn, body, startMode, scheduledStartAt, sendByAt) {
+    var id = editingCampaignId;
+    delete body.status;
+    body.sessionId = body.sessionId || null;
+    body.zoomUserId = body.zoomUserId || null;
+    if (!body.copyVariants) body.copyVariants = null;
+    if (!body.eventBatchSize) {
+      body.eventBatchSize = null;
+      body.batchDelayMinutes = null;
+      body.batchSizeMode = null;
+    }
+    if (startMode === 'later') {
+      delete body.sendByAt;
+    } else {
+      body.sendByAt = sendByAt === undefined ? null : sendByAt;
+      if (editingCampaignStatus === 'scheduled') {
+        body.status = 'draft';
+        body.scheduledStartAt = null;
+      }
+    }
+
+    var done = function (message, kind) {
+      closeModal('newCampaign');
+      toast(message, kind || 'success');
+      editingCampaignId = null;
+      loadCampaigns();
+      if (currentCampaignId === id && !document.getElementById('campaignDetail').hidden) openCampaignDetail(id);
+    };
+
+    withBusy(btn, api('/api/campaigns/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }))
+      .then(function () {
+        if (startMode !== 'later') {
+          done('Campaign saved');
+          return null;
+        }
+        var sched = { startAt: scheduledStartAt };
+        if (sendByAt !== undefined) sched.sendByAt = sendByAt;
+        return api('/api/campaigns/' + encodeURIComponent(id) + '/schedule', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(sched)
+        })
+          .then(function () { done('Campaign saved and scheduled'); })
+          .catch(function (e) { done('Saved, but could not schedule: ' + e.message, 'error'); });
+      })
+      .catch(function (e) { toast(e.message, 'error'); });
+  }
+
+  /** Copy a stored campaign into the builder's fields (everything but the sender rows and groups). */
+  function fillCampaignWizard(camp) {
+    var ev = camp.event || {};
+    document.getElementById('campName').value = camp.name || '';
+    ensureOption(document.getElementById('campList'), camp.listId, 'Current list');
+    document.getElementById('campSummary').value = ev.summary || '';
+    setRichTextareaValue('campDesc', ev.description || '', false);
+    if (ev.timeZone) document.getElementById('campTz').value = ev.timeZone;
+    document.getElementById('campStart').value = campEventInput(ev.start);
+    document.getElementById('campEnd').value = campEventInput(ev.end);
+    ensureOption(document.getElementById('campSession'), camp.sessionId, 'Linked call');
+    ensureOption(document.getElementById('campZoomHost'), camp.zoomUserId, zoomAccountLabel(camp.zoomUserId || ''));
+    document.getElementById('campIncludeInvited').checked = !!camp.includeAlreadyInvited;
+
+    var later = camp.status === 'scheduled' && !!camp.scheduledStartAt;
+    document.getElementById('campStartMode').value = later ? 'later' : 'now';
+    document.getElementById('campStartAt').value = later ? campLocalInput(new Date(camp.scheduledStartAt)) : '';
+    document.getElementById('campStartAtWrap').hidden = !later;
+    document.getElementById('campStopBy').value = camp.sendByAt ? campLocalInput(new Date(camp.sendByAt)) : '';
+
+    var batching = !!camp.eventBatchSize;
+    document.getElementById('campBatch').checked = batching;
+    // Same reading as the rounds editor: rounds saved before the mode existed were per account.
+    document.getElementById('campBatchMode').value =
+      camp.batchSizeMode === 'per_account' || (batching && !camp.batchSizeMode) ? 'per_account' : 'per_variant';
+    document.getElementById('campBatchSize').value = String(camp.eventBatchSize || 300);
+    document.getElementById('campBatchDelay').value = String(
+      camp.batchDelayMinutes === undefined ? 24 : Math.round(camp.batchDelayMinutes / 60)
+    );
+    document.getElementById('campBatchFields').hidden = !batching;
+
+    var variants = camp.copyVariants || [];
+    var variantA = variants.filter(function (v) { return v.id === 'A'; })[0];
+    campCopyVariants = variants.filter(function (v) { return v.id !== 'A'; }).map(function (v) {
+      return { id: v.id, summary: v.summary || '', description: v.description || '', registrationUrl: v.registrationUrl || '' };
+    });
+    document.getElementById('campVariantsOn').checked = campCopyVariants.length > 0;
+    document.getElementById('campVariantALink').value = (variantA && variantA.registrationUrl) || '';
+    renderCampVariants();
+    refreshCampBatchUi();
   }
 
   function saveCampaign(btn) {
@@ -8127,6 +8555,11 @@
           registrationUrl: link || undefined
         };
       }));
+    }
+
+    if (editingCampaignId) {
+      saveCampaignEdits(btn, body, startMode, scheduledStartAt, sendByAt);
+      return;
     }
 
     withBusy(btn, api('/api/campaigns', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }))
@@ -8413,10 +8846,13 @@
           : '') +
         '</div>';
     }).join('');
-    var editable = (c.status === 'draft' || c.status === 'scheduled') && !c.startedAt;
+    var editable = campaignFullyEditable(c);
     return '<div class="field__label-row"><h3 class="detail__sub" style="margin:0">Copy' +
       (variants.length > 1 ? ' variants' : '') + '</h3>' +
-      (editable ? '<button class="btn btn--ghost btn--sm" data-edit-copy>Edit copy</button>' : '') +
+      (editable
+        ? '<span><button class="btn btn--ghost btn--sm" data-edit-copy>Edit copy</button>' +
+          '<button class="btn btn--outline btn--sm" data-edit-campaign>Edit campaign</button></span>'
+        : '') +
       '</div>' + cards +
       '<p class="muted">' + (variants.length > 1 ? 'Each variant creates its own calendar event. ' : '') +
       'A test copy is a real calendar invite marked [TEST]; it never enters the queue or stats.</p>';
@@ -10099,6 +10535,10 @@
       openEditCopy();
       return;
     }
+    if (e.target.closest('[data-edit-campaign]')) {
+      if (currentCampaign) openCampaignWizard(currentCampaign);
+      return;
+    }
     var btn = e.target.closest('[data-test-variant]');
     if (!btn) return;
     openTestCopy(btn.dataset.testVariant);
@@ -10221,6 +10661,11 @@
       return;
     }
 
+    if (action === 'campEdit') {
+      var editTarget = campaignData.filter(function (x) { return x.id === id; })[0];
+      if (editTarget) openCampaignWizard(editTarget);
+      return;
+    }
     if (action === 'campSchedule') { openCampSchedule(id); return; }
     if (action === 'campDeadline') { openCampDeadline(id); return; }
     if (action === 'campRounds') { openCampRounds(id); return; }

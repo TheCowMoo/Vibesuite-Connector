@@ -507,6 +507,91 @@ describe('PATCH /api/campaigns/:id bulk rounds', () => {
   });
 });
 
+describe('PATCH /api/campaigns/:id full edit before sending', () => {
+  it('changes the event time, list, groups and senders of a draft', async () => {
+    getCampaignMock.mockResolvedValueOnce({ ...campaign, status: 'draft' });
+    const app = await build();
+
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/api/campaigns/camp1',
+      payload: {
+        name: 'December webinar',
+        listId: 'l2',
+        segments: ['Hot'],
+        event: { summary: 'Webinar', start: '2026-12-20T10:00', end: '2026-12-20T11:00', timeZone: 'Asia/Manila' },
+        senders: [{ connectionId: 'c1', enabled: true, priority: 5, share: 60 }, { connectionId: 'c2', enabled: true, priority: 5, share: 40 }],
+      },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(saveCampaignMock).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'December webinar',
+      listId: 'l2',
+      segments: ['Hot'],
+      event: expect.objectContaining({ start: '2026-12-20T10:00', timeZone: 'Asia/Manila' }),
+      distribution: { mode: 'weighted' },
+    }));
+    await app.close();
+  });
+
+  it('clears optional fields sent as null and returns a scheduled campaign to draft', async () => {
+    getCampaignMock.mockResolvedValueOnce({
+      ...campaign,
+      status: 'scheduled',
+      scheduledStartAt: Date.now() + 86_400_000,
+      sendByAt: Date.now() + 2 * 86_400_000,
+      sessionId: 's1',
+      zoomUserId: 'z1',
+    });
+    const app = await build();
+
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/api/campaigns/camp1',
+      payload: { status: 'draft', scheduledStartAt: null, sendByAt: null, sessionId: null, zoomUserId: null, copyVariants: null },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const saved = saveCampaignMock.mock.calls[0][0];
+    expect(saved.status).toBe('draft');
+    expect(saved.scheduledStartAt).toBeUndefined();
+    expect(saved.sendByAt).toBeUndefined();
+    expect(saved.sessionId).toBeUndefined();
+    expect(saved.zoomUserId).toBeUndefined();
+    await app.close();
+  });
+
+  it('refuses to move the event or change the audience once sending has started', async () => {
+    const started = { ...campaign, status: 'paused' as const, startedAt: 10 };
+    const app = await build();
+
+    getCampaignMock.mockResolvedValueOnce(started);
+    const moved = await app.inject({
+      method: 'PATCH',
+      url: '/api/campaigns/camp1',
+      payload: { event: { ...campaign.event, start: '2026-12-01T10:00:00Z' } },
+    });
+    expect(moved.statusCode).toBe(400);
+    expect(moved.json().error).toMatch(/fixed once sending has started/);
+
+    getCampaignMock.mockResolvedValueOnce(started);
+    const relisted = await app.inject({ method: 'PATCH', url: '/api/campaigns/camp1', payload: { listId: 'l2' } });
+    expect(relisted.statusCode).toBe(400);
+
+    // Resending the same event (as the copy editor does) is still fine.
+    getCampaignMock.mockResolvedValueOnce(started);
+    const same = await app.inject({
+      method: 'PATCH',
+      url: '/api/campaigns/camp1',
+      payload: { name: 'Renamed', event: { ...campaign.event, summary: 'New subject' } },
+    });
+    expect(same.statusCode).toBe(200);
+    expect(saveCampaignMock).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+});
+
 describe('PATCH /api/campaigns/:id/crm/notes', () => {
   it('saves a campaign-scoped note with the signed-in user', async () => {
     const app = await build();

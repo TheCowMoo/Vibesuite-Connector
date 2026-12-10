@@ -555,9 +555,35 @@ export async function campaignRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const body = (req.body || {}) as Record<string, unknown>;
+
+    // Who gets invited, when the event is, and from which list are frozen when sending begins
+    // (audience, queues and calendar events are all built from them). Before that, everything is
+    // editable; after it, these fields must stay as they are.
+    if (camp.startedAt) {
+      const sameEventTime = (field: 'start' | 'end' | 'timeZone'): boolean => {
+        const ev = body.event as Record<string, unknown> | undefined;
+        return !ev || !(field in ev) || ev[field] === camp.event[field];
+      };
+      const frozen =
+        ('listId' in body && body.listId !== camp.listId)
+        || ('segments' in body && JSON.stringify(body.segments) !== JSON.stringify(camp.segments))
+        || ('includeAlreadyInvited' in body && body.includeAlreadyInvited !== camp.includeAlreadyInvited)
+        || !sameEventTime('start') || !sameEventTime('end') || !sameEventTime('timeZone');
+      if (frozen) {
+        reply.code(400).send({
+          error: 'the list, groups and event time are fixed once sending has started; create a new campaign instead',
+        });
+        return;
+      }
+    }
+
     const clearBatching = body.eventBatchSize === null;
     const resetBatchTimers = body.resetBatchTimers === true;
     const merged = { ...camp, ...body, id: camp.id, createdAt: camp.createdAt } as Record<string, unknown>;
+    // `null` clears an optional field; Zod optionals reject null, so drop the key instead.
+    for (const key of ['sendByAt', 'scheduledStartAt', 'sessionId', 'zoomUserId', 'copyVariants'] as const) {
+      if (body[key] === null) delete merged[key];
+    }
     if (clearBatching) {
       // `null` is the explicit "turn batching off" signal. Delete the optional fields before the
       // schema sees them, because Zod optional numbers reject null rather than treating it as absent.

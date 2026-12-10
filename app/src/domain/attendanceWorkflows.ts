@@ -4,7 +4,7 @@ import { logger } from '../lib/logger';
 import { generateJson } from '../lib/ai';
 import { getAiSettings } from './aiSettings';
 import { getAttendance } from './attendanceStore';
-import { getConnection } from './connectionStore';
+import { actionTargetForSession } from './actionTarget';
 import {
   getSession,
   saveSession,
@@ -69,12 +69,14 @@ interface WorkflowContext {
 async function loadWorkflowContext(sessionId: string): Promise<WorkflowContext> {
   const session = await getSession(sessionId);
   if (!session) throw new WorkflowRoutingError('session not found', 404);
-  const actionConnectionId = session.attendanceActionConnectionId || session.connectionId;
-  if (!actionConnectionId) throw new WorkflowRoutingError('this session has no action account', 400);
+  if (!session.attendanceActionSetupId && !session.attendanceActionConnectionId && !session.attendanceActions) {
+    throw new WorkflowRoutingError('choose an after-call setup for this call first', 400);
+  }
 
-  const [report, conn] = await Promise.all([getAttendance(sessionId), getConnection(actionConnectionId)]);
+  const [report, target] = await Promise.all([getAttendance(sessionId), actionTargetForSession(session)]);
   if (!report) throw new WorkflowRoutingError('sync the attendance report before routing workflows', 409);
-  if (!conn) throw new WorkflowRoutingError('action account not found', 404);
+  if (!target) throw new WorkflowRoutingError('the after-call setup for this call was not found', 404);
+  const conn = target.conn;
   const actions = effectiveAttendanceActions(session, conn);
   if (!actions) throw new WorkflowRoutingError('this session has no after-call actions', 400);
 

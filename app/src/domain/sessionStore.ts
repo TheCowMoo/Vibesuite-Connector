@@ -71,7 +71,15 @@ export interface SessionRecord {
   joinUrl?: string;
   title: string;
   connectionId?: string;
-  /** GHL connection whose location/credentials run this call's after-call actions. */
+  /**
+   * The after-call setup that runs this call's actions: it supplies the Vibesuite API credentials
+   * (or none, for webhook-only setups) and the template the call's copy was taken from.
+   */
+  attendanceActionSetupId?: string;
+  /**
+   * Legacy: the Google account whose Vibesuite login ran this call's actions, from before setups.
+   * Ignored once `attendanceActionSetupId` is set.
+   */
   attendanceActionConnectionId?: string;
   /** The call's own editable copy of the after-call actions. */
   attendanceActions?: AttendanceActionSnapshot;

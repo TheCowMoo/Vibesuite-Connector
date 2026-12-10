@@ -24,6 +24,7 @@ import { listUploadRoutes } from './routes/listUploads';
 import { knowledgeRoutes } from './routes/knowledge';
 import { inviteRoutes } from './routes/invites';
 import { sessionRoutes } from './routes/sessions';
+import { callSetupRoutes } from './routes/callSetups';
 import { videoRoutes } from './routes/video';
 import { errorHandler } from './middleware/errorHandler';
 import { registerAuth } from './middleware/requireAuth';
@@ -106,6 +107,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   void app.register(knowledgeRoutes);
   void app.register(inviteRoutes);
   void app.register(sessionRoutes);
+  void app.register(callSetupRoutes);
   void app.register(videoRoutes);
   void app.register(authRoutes);
   void app.register(workspaceRoutes);

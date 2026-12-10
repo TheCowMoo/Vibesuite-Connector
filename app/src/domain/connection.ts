@@ -137,6 +137,8 @@ export interface AttendanceActionSnapshot {
   /** Encrypted call-report bearer token; never returned by the API. */
   rosterTokenSealed?: string;
   copiedFromConnectionId?: string;
+  /** The after-call setup this copy was taken from (see callSetup.ts). */
+  copiedFromSetupId?: string;
   updatedAt: number;
 }
 

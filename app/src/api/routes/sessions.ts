@@ -17,6 +17,9 @@ import { getConnection } from '../../domain/connectionStore';
 import { getInvite } from '../../domain/inviteStore';
 import { getList } from '../../domain/listStore';
 import { snapshotAttendanceActions } from '../../domain/attendanceActions';
+import { getCallSetup } from '../../domain/callSetupStore';
+import { snapshotFromSetup, type StoredCallSetup } from '../../domain/callSetup';
+import { actionTargetForSession } from '../../domain/actionTarget';
 import {
   parseAttendanceActionSettings,
   type AttendanceActionSettingsInput,
@@ -34,13 +37,15 @@ import {
   type WorkflowSelection,
 } from '../../domain/attendanceWorkflows';
 
-function actionConnectionIdFor(session: SessionRecord): string | undefined {
-  return session.attendanceActionConnectionId || session.connectionId;
-}
-
-async function actionConnectionFor(session: SessionRecord): Promise<StoredConnection | null> {
-  const id = actionConnectionIdFor(session);
-  return id ? getConnection(id) : null;
+/** Point a call at a setup and give it a fresh copy of the setup's actions and result webhooks. */
+function applySetupToSession(session: SessionRecord, setup: StoredCallSetup): void {
+  session.attendanceActionSetupId = setup.id;
+  session.attendanceActionConnectionId = undefined;
+  session.attendanceActions = snapshotFromSetup(setup);
+  if (setup.resultWebhooks) session.attendanceResultWebhooks = { ...setup.resultWebhooks };
+  session.rosterRevision = undefined;
+  session.workflowPreview = undefined;
+  session.workflowAiHash = undefined;
 }
 
 function snapshotFromParsed(
@@ -64,7 +69,9 @@ function snapshotFromParsed(
     rules: parsed.rules,
     ...(parsed.roster ? { roster: parsed.roster } : {}),
     ...(sealedToken ? { rosterTokenSealed: sealedToken } : {}),
-    copiedFromConnectionId: existing?.copiedFromConnectionId || conn.id,
+    ...(existing?.copiedFromSetupId
+      ? { copiedFromSetupId: existing.copiedFromSetupId }
+      : { copiedFromConnectionId: existing?.copiedFromConnectionId || conn.id }),
     updatedAt: Date.now(),
   };
 }
@@ -84,6 +91,8 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
       endTime: string;
       joinUrl?: string;
       connectionId?: string;
+      attendanceActionSetupId?: string;
+      /** Legacy clients: an account whose after-call template the call copies. */
       attendanceActionConnectionId?: string;
       zoomUserId?: string;
       inviteId?: string;
@@ -134,9 +143,17 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
 
-    const actionConnectionId = b.attendanceActionConnectionId || b.connectionId;
-    const actionConn = actionConnectionId ? await getConnection(actionConnectionId) : null;
-    if (actionConnectionId && !actionConn) {
+    // After-call actions come from a setup. The Google account that sends invitations no longer
+    // decides them, so a call without a setup simply has no after-call actions yet.
+    const setup = b.attendanceActionSetupId ? await getCallSetup(String(b.attendanceActionSetupId)) : null;
+    if (b.attendanceActionSetupId && !setup) {
+      reply.code(400).send({ error: 'that after-call setup is not available in this workspace' });
+      return;
+    }
+    const actionConn = !setup && b.attendanceActionConnectionId
+      ? await getConnection(b.attendanceActionConnectionId)
+      : null;
+    if (!setup && b.attendanceActionConnectionId && !actionConn) {
       reply.code(400).send({ error: 'the after-call action account was not found' });
       return;
     }
@@ -153,12 +170,18 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
       zoomUserId: b.zoomUserId,
       inviteId: b.inviteId,
       listId: b.listId,
-      ...(actionConn
+      ...(setup
         ? {
-            attendanceActionConnectionId: actionConn.id,
-            attendanceActions: snapshotAttendanceActions(actionConn),
+            attendanceActionSetupId: setup.id,
+            attendanceActions: snapshotFromSetup(setup),
+            ...(setup.resultWebhooks ? { attendanceResultWebhooks: { ...setup.resultWebhooks } } : {}),
           }
-        : {}),
+        : actionConn
+          ? {
+              attendanceActionConnectionId: actionConn.id,
+              attendanceActions: snapshotAttendanceActions(actionConn),
+            }
+          : {}),
     });
     reply.code(201).send({ session: publicSession(rec) });
   });
@@ -204,6 +227,7 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
       zoomUserId?: string | null;
       listId?: string | null;
       connectionId?: string | null;
+      attendanceActionSetupId?: string | null;
       attendanceActionConnectionId?: string | null;
       reloadAttendanceActions?: boolean;
     };
@@ -275,8 +299,14 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
       session.connectionId = b.connectionId ? String(b.connectionId) : undefined;
       // Delivery now targets a different account; let the roster reach its new endpoint.
       session.rosterRevision = undefined;
-      // When the action account was only following the call account, keep it in step.
-      if (!session.attendanceActionConnectionId && previousConnectionId !== session.connectionId) {
+      // Calls from before setups whose actions followed the call's own account keep following it.
+      // A call with a setup is unaffected: the Google account no longer decides after-call actions.
+      if (
+        !session.attendanceActionSetupId
+        && !session.attendanceActionConnectionId
+        && session.attendanceActions
+        && previousConnectionId !== session.connectionId
+      ) {
         const followed = session.connectionId ? await getConnection(session.connectionId) : null;
         session.attendanceActions = followed ? snapshotAttendanceActions(followed) : undefined;
         session.workflowPreview = undefined;
@@ -286,7 +316,31 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
       syncRelevant = true;
     }
 
-    if (b.attendanceActionConnectionId !== undefined) {
+    if (b.attendanceActionSetupId !== undefined) {
+      const nextId = b.attendanceActionSetupId ? String(b.attendanceActionSetupId).trim() : undefined;
+      if (!nextId) {
+        session.attendanceActionSetupId = undefined;
+        session.attendanceActionConnectionId = undefined;
+        session.attendanceActions = undefined;
+        session.rosterRevision = undefined;
+        session.workflowPreview = undefined;
+        session.workflowAiHash = undefined;
+        changed = true;
+      } else {
+        const setup = await getCallSetup(nextId);
+        if (!setup) {
+          reply.code(400).send({ error: 'that after-call setup is not available in this workspace' });
+          return;
+        }
+        // Picking the same setup again keeps the call's own edits unless a reload is asked for.
+        if (session.attendanceActionSetupId !== nextId || b.reloadAttendanceActions === true || !session.attendanceActions) {
+          applySetupToSession(session, setup);
+        }
+        changed = true;
+      }
+    }
+
+    if (b.attendanceActionConnectionId !== undefined && b.attendanceActionSetupId === undefined) {
       const nextId = b.attendanceActionConnectionId ? String(b.attendanceActionConnectionId).trim() : undefined;
       if (!nextId) {
         session.attendanceActionConnectionId = undefined;
@@ -334,20 +388,22 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
       reply.code(404).send({ error: 'not found' });
       return;
     }
-    const conn = await actionConnectionFor(session);
-    if (!conn) {
-      reply.code(400).send({ error: 'choose an after-call action account first' });
+    const target = await actionTargetForSession(session);
+    if (!target) {
+      reply.code(400).send({ error: 'choose an after-call setup for this call first' });
       return;
     }
+    const conn = target.conn;
 
-    const existing = session.attendanceActions ?? snapshotAttendanceActions(conn);
+    const existing = session.attendanceActions
+      ?? (target.setup ? snapshotFromSetup(target.setup) : snapshotAttendanceActions(conn));
     const parsed = parseAttendanceActionSettings((req.body || {}) as AttendanceActionSettingsInput, existing);
     if (!parsed.ok) {
       reply.code(400).send({ error: parsed.error, details: parsed.details });
       return;
     }
 
-    session.attendanceActionConnectionId = conn.id;
+    if (!target.setup) session.attendanceActionConnectionId = conn.id;
     session.attendanceActions = snapshotFromParsed(parsed.value, conn, existing);
     session.rosterRevision = undefined;
     session.workflowPreview = undefined;
@@ -373,18 +429,24 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, session: publicSession(session) };
   });
 
-  /** Discard the call's custom copy and take the current action-account template again. */
+  /** Discard the call's custom copy and take its setup's current template again. */
   app.post('/api/sessions/:id/attendance-actions/from-account', async (req, reply) => {
     const session = await getSession((req.params as { id: string }).id);
     if (!session) {
       reply.code(404).send({ error: 'not found' });
       return;
     }
-    const conn = await actionConnectionFor(session);
-    if (!conn) {
-      reply.code(400).send({ error: 'choose an after-call action account first' });
+    const target = await actionTargetForSession(session);
+    if (!target) {
+      reply.code(400).send({ error: 'choose an after-call setup for this call first' });
       return;
     }
+    if (target.setup) {
+      applySetupToSession(session, target.setup);
+      await saveSession(session);
+      return { ok: true, session: publicSession(session) };
+    }
+    const conn = target.conn;
     session.attendanceActionConnectionId = conn.id;
     session.attendanceActions = snapshotAttendanceActions(conn);
     session.rosterRevision = undefined;

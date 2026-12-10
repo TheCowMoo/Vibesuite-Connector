@@ -216,7 +216,7 @@ Deleting a list leaves campaigns that reference it unable to start — they lose
 ### Calls
 
 **Calls → + Add call** creates the event record: title, optional join link (Zoom is looked up if you leave
-it blank), start/end, the Google account it belongs to, the after-call action account, an optional Zoom
+it blank), start/end, the Google account it belongs to, the after-call setup, an optional Zoom
 host, and an optional link back to an invitation.
 
 Attendance syncs on its own after the call, and **Sync** forces a refresh. **View results** shows who
@@ -250,37 +250,49 @@ press **Post-call webhooks**. There are four optional URLs:
 - Walk-in → URL
 
 Every matching person gets one POST to the URL for their result. Leave a field blank to turn that result
-off. This works without a Google/GHL action account and without tags or workflow IDs. A successful POST
+off. This works without an after-call setup and without tags or workflow IDs. A successful POST
 is remembered per person, result and URL, so pressing **Send results** again does not duplicate it; if
 the URL changes, the new destination is treated as a new target.
 
 The payload is the normal per-person attendance payload and includes the person, `segment`
 (`attended`, `partial`, `no_show` or `not_invited`), minutes and session details.
 
-#### Full GHL action templates
+#### After-call setups
 
-Open **Calls → Action templates** or **Google accounts → ⋯ → After-call action templates**. Those
-settings are a **template**: they are copied into a new call, but they are not the live action set for
-calls that already exist.
+After-call actions are separate from the Google accounts that send invitations. Open
+**Calls → After-call setups** to create named setups. Each setup reaches GHL in one of two ways:
 
-Every call has its own editable copy. When you add a call, choose:
+- **Vibesuite API**: a Location ID and private integration token. People are tagged and added to
+  workflows directly, and every option below is available.
+- **Webhooks only**: no GHL login. Results are posted to the URLs you give (for example GHL inbound
+  webhooks): one URL per result, an optional call report webhook and optional per-person webhook rules.
+  Tags, workflows and AI matching need the API, so they are hidden.
 
-- **Google account** — owns the call and syncs Zoom attendance.
-- **After-call action account** — supplies the GHL location and credentials for everything below.
-  Defaults to the Google account.
+Either kind can also have the four per-result webhook URLs.
 
-Every attendee in the call is evaluated against the call's copy, regardless of which Google account
-invited them. That includes people invited by another sender in a multi-account campaign, no-shows and
-walk-ins. The action account must contain those people as GHL contacts; otherwise there is no contact to
-tag or add to a workflow.
+A setup is a **template**. When you add a call, choose:
+
+- **Google account**: owns the call and syncs Zoom attendance.
+- **After-call setup**: decides what happens to attendees. With **None** the call has no after-call
+  actions (the simple post-call webhooks above still work).
+
+The call gets its own editable copy of the setup's actions. Every attendee is evaluated against that copy,
+regardless of which Google account invited them. That includes people invited by another sender in a
+multi-account campaign, no-shows and walk-ins. For an API setup, the location must contain those people as
+GHL contacts; otherwise there is no contact to tag or add to a workflow.
 
 Open **View results → After-call actions → Manage actions** to edit the copy for that call. Changes
-there do **not** affect the account template or any other call. A call created before this feature keeps
-using its account settings until you open and save its actions; saving creates the copy.
+there do **not** affect the setup or any other call. Editing a setup changes calls you add or switch to it
+afterwards; calls already using it keep their own copies.
 
-Changing a call's action account reloads that account's current template into the call after a
-confirmation, because workflow IDs, tags and custom fields belong to that GHL location. **Copy current
-account template** resets a call copy to the account template without touching the template itself.
+Changing a call's setup (**Edit call**) reloads that setup's actions into the call after a confirmation,
+because workflow IDs, tags and custom fields belong to that GHL location. **Reset to the setup's actions**
+resets a call's copy without touching the setup. A setup cannot be deleted while calls use it.
+
+**Upgrading:** templates that used to live on Google accounts were converted automatically into setups
+named after each account, and existing calls were pointed at them with their own copies unchanged. A
+converted setup keeps using that account's GHL login until you tick **Use a Location ID and private token
+instead**.
 
 Each person gets one result:
 
@@ -313,7 +325,7 @@ workflow rules, AI matching and the call report. It runs automatically after a s
 The call report defaults to **One flat list of everyone**. Two older formats remain available for
 consumers that already expect them: **One request per result group** (`attendance.segment`) and **One
 request, grouped by result** (`attendance.session`). A call copy keeps whichever format it already has
-until you change it; a new call starts from its action account's template.
+until you change it; a new call starts from its after-call setup.
 
 The invited list is cross-referenced automatically: a campaign-linked call uses the campaign's sent
 recipients, a one-off invitation uses the attendee list of the calendar event it created, and a standalone
@@ -364,6 +376,12 @@ RSVP handling is configured **per Google account**, not per campaign: **Google a
 the connection. There you choose how replies are delivered (direct API, workflow webhook, or both) and map
 yes / maybe / no to appointment statuses, tags, DND and webhooks. Every campaign on that account inherits
 the same mapping.
+
+To set the same rules everywhere, tick **Also apply to my other Google accounts** at the bottom of the
+dialog before saving. The rules and the delivery choice are copied to every other account. Rules copied
+this way stay in step: change or delete one later (with the box ticked again) and it changes or goes on
+every account. Rules an account set up on its own are left alone. If one account can't take the change,
+the others are still saved and the message names the account that wasn't.
 
 ## Two ways to invite: one-off vs campaign
 
@@ -540,6 +558,18 @@ the call is synced), RSVP rate, **failed-send rate**, acceptance rate and the **
 
 Variants are fixed when sending starts. While a campaign is a draft or scheduled, **Details → Edit copy** lets
 you add, remove or change any variant; once the audience is frozen, the copy is locked.
+
+### Editing a campaign before it sends
+
+Until sending begins, everything can be changed: open **⋯ → Edit campaign** on the card (or **Details →
+Edit campaign**). The full campaign form opens with the current settings: name, list and groups, event
+date, time and timezone, call and Zoom host, copy and variants, sending accounts and split, start and stop
+times, and rounds. **Save changes** updates the campaign in place, so there is no need to delete and rebuild
+it. A scheduled campaign stays scheduled at the start time in the form; choosing **As soon as I press Begin
+sending** turns it back into a draft.
+
+Once sending has started, the list, groups and event time are fixed because invitations already carry
+them. The name, stop time, rounds and Zoom host can still be changed from the card menu.
 
 ### AI copy coach (human review required)
 

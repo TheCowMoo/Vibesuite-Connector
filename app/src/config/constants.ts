@@ -65,6 +65,13 @@ export const REDIS_KEYS = {
   zoomAccountsIndex: () => 'zoom:accounts',
   zoomAccount: (userId: string) => `zoom:account:${userId}`,
   zoomAccountTokens: (userId: string) => `zoom:account:${userId}:tokens`,
+  /** After-call setups: named after-call actions with their own Vibesuite API or webhook connection. */
+  callSetupsIndex: () => 'callSetups:index',
+  callSetup: (id: string) => `callSetup:${id}`,
+  callSetupSecrets: (id: string) => `callSetup:${id}:secrets`,
+  workspaceCallSetups: (workspaceId: string) => `workspace:${workspaceId}:callSetups`,
+  /** Set once the account after-call templates have been turned into setups. */
+  callSetupsConverted: () => 'migrations:callSetups:v1',
   sessionsIndex: () => 'sessions:index',
   session: (id: string) => `session:${id}`,
   attendance: (sessionId: string) => `session:${sessionId}:attendance`,

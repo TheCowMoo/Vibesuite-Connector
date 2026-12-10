@@ -346,9 +346,9 @@ _Generated from `cues.json` by `build-script.mjs`. Edit the JSON, not this file.
 > Then press Send results to update Vibesuite: each person is tagged with how they did, and can be added to the right workflow, like a replay for no-shows, or an offer for attendees.
 
 ### `08-06-templates` — starts 11:31 · ~12s
-*Screen:* **attendance** tab · open-menu → `#attendanceActionsBtn`
+*Screen:* **attendance** tab · spotlight → `#callSetupsBtn`
 
-> Action templates is where you set that up once: the tag for each result, which workflows people go into, and, if you use one, a webhook for the call report.
+> After-call setups is where you set that up once: the tag for each result, which workflows people go into, or just webhooks if you prefer. Each call picks a setup.
 
 ## 09 · Campaign contacts  _(~0:52)_
 

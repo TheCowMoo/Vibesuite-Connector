@@ -253,10 +253,7 @@
         <p class="page-head__sub">See who joined, then send the results to Vibesuite.</p>
       </div>
       <div class="page-head__actions">
-        <div class="menu-wrap">
-          <button class="btn btn--outline" id="attendanceActionsBtn">Action templates &#9662;</button>
-          <div class="menu" id="attendanceActionsMenu"></div>
-        </div>
+        <button class="btn btn--outline" id="callSetupsBtn">After-call setups</button>
         <button class="btn btn--primary" id="newSessionBtn">+ Add call</button>
       </div>
     </div>
@@ -620,8 +617,11 @@
 
       <h3 class="detail__sub">Example of what gets sent</h3>
       <pre class="snapshot" id="snapshot">Loading…</pre>
+
+      <p class="hint apply-all__hint" id="automationsApplyAllHint" hidden>Saving copies these rules and the choice at the top to every other Google account. Rules copied from here stay in step, so a rule you change or remove here changes or goes there too. Rules an account set up on its own are kept.</p>
     </div>
     <div class="modal__foot">
+      <label class="checkbox-line apply-all" id="automationsApplyAllWrap" hidden><input type="checkbox" id="automationsApplyAll" /> <span>Also apply to my other Google accounts <span class="muted" id="automationsApplyAllCount"></span></span></label>
       <span class="spacer"></span>
       <button class="btn btn--ghost" data-close="automations">Cancel</button>
       <button class="btn btn--primary" id="automationsSave">Save</button>
@@ -772,9 +772,9 @@
       <select id="editSessionConnection"><option value="">None</option></select>
       <span class="field__hint">Owns the call and syncs Zoom attendance.</span>
     </label>
-    <label class="field"><span class="field__label">After-call action account</span>
-      <select id="editSessionActionConnection"><option value="">Same as Google account</option></select>
-      <span class="field__hint">All attendees are tagged and added to workflows in this account's Vibesuite location. Changing it reloads this account's action template.</span>
+    <label class="field"><span class="field__label">After-call setup</span>
+      <select id="editSessionActionSetup"><option value="">None</option></select>
+      <span class="field__hint">What happens to attendees after the call, through Vibesuite or webhooks. Separate from the Google account. Changing it reloads that setup's actions.</span>
     </label>
     <label class="field" id="editSessionHostWrap" hidden><span class="field__label">Zoom host</span>
       <select id="editSessionHost"><option value="">Automatic</option></select>
@@ -840,9 +840,9 @@
         <label class="field"><span class="field__label">End</span><input type="datetime-local" name="endTime" id="sessionEnd" /><span class="field__hint" data-hint-for="sessionEnd"></span></label>
       </div>
       <label class="field"><span class="field__label">Google account</span><select name="connectionId" id="sessionConnection"></select></label>
-      <label class="field"><span class="field__label">After-call action account</span>
-        <select name="attendanceActionConnectionId" id="sessionActionConnection"></select>
-        <span class="field__hint">Supplies the Vibesuite location for every attendee on this call. Defaults to the Google account.</span>
+      <label class="field"><span class="field__label">After-call setup</span>
+        <select name="attendanceActionSetupId" id="sessionActionSetup"></select>
+        <span class="field__hint">What happens to attendees after the call, through Vibesuite or webhooks. Separate from the Google account.</span>
       </label>
       <label class="field" id="sessionZoomHostWrap" hidden><span class="field__label">Zoom host</span><select name="zoomUserId" id="sessionZoomHost"><option value="">Automatic</option></select></label>
       <label class="field"><span class="field__label">Link to an invitation (optional)</span><select name="inviteId" id="sessionInvite"><option value="">None</option></select></label>
@@ -851,6 +851,23 @@
       <span class="spacer"></span>
       <button class="btn btn--ghost" data-close="newSession">Cancel</button>
       <button class="btn btn--primary" id="newSessionSave">Add call</button>
+    </div>
+  </div>
+</div>
+
+<!-- After-call setups -->
+<div class="backdrop" id="callSetups" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="callSetupsTitle">
+    <div class="modal__head">
+      <h2 class="modal__title" id="callSetupsTitle">After-call setups</h2>
+      <button class="icon-btn" data-close="callSetups" aria-label="Close">&times;</button>
+    </div>
+    <p class="muted">A setup decides what happens to attendees after a call: tags and workflows through the Vibesuite API, or webhooks. It is separate from the Google account that sends the invitations. Each call picks one setup and keeps its own copy.</p>
+    <div id="callSetupsList"></div>
+    <div class="modal__foot">
+      <span class="spacer"></span>
+      <button class="btn btn--ghost" data-close="callSetups">Close</button>
+      <button class="btn btn--primary" id="callSetupNew">+ New setup</button>
     </div>
   </div>
 </div>
@@ -865,9 +882,37 @@
     <div id="attendanceAutomationsBody">
       <p class="hint" id="attendanceActionsScope"></p>
       <div class="conn__actions" id="attendanceActionsScopeActions" hidden>
-        <button type="button" class="btn btn--outline btn--sm" id="attendanceLoadAccountTemplate">Copy current account template</button>
+        <button type="button" class="btn btn--outline btn--sm" id="attendanceLoadAccountTemplate">Reset to the setup's actions</button>
       </div>
+
+      <div id="setupConnectionSection" hidden>
+        <label class="field"><span class="field__label">Setup name</span><input id="setupName" maxlength="120" placeholder="e.g. Main Vibesuite location" /></label>
+        <fieldset class="field">
+          <span class="field__label">How results reach Vibesuite</span>
+          <label class="radio"><input type="radio" name="setupMethod" value="api" /> Vibesuite API: tag people and add them to workflows directly</label>
+          <label class="radio"><input type="radio" name="setupMethod" value="webhook" /> Webhooks only: post results to Vibesuite inbound webhooks (no login needed)</label>
+        </fieldset>
+        <div id="setupApiFields">
+          <p class="hint" id="setupBorrowedNote" hidden></p>
+          <label class="daychk" id="setupOwnTokenWrap" hidden><input type="checkbox" id="setupOwnToken" /><span>Use a Location ID and private token instead</span></label>
+          <div class="sender__grid" id="setupTokenFields">
+            <label class="field"><span class="field__label">Location ID</span><input id="setupLocationId" autocomplete="off" /></label>
+            <label class="field"><span class="field__label">Private integration token</span><input id="setupApiToken" type="password" autocomplete="new-password" /><span class="field__hint" id="setupApiTokenHint"></span></label>
+          </div>
+        </div>
+        <h3 class="detail__sub">Post-call webhooks</h3>
+        <p class="hint" id="setupWebhooksHint">One POST per person to the URL for their result. Leave a field blank to turn that result off.</p>
+        <div class="sender__grid">
+          <label class="field"><span class="field__label">Attended</span><input id="setupHookAttended" placeholder="https://services.leadconnectorhq.com/hooks/…" /></label>
+          <label class="field"><span class="field__label">Brief visit</span><input id="setupHookPartial" placeholder="https://…" /></label>
+          <label class="field"><span class="field__label">No-show</span><input id="setupHookNoShow" placeholder="https://…" /></label>
+          <label class="field"><span class="field__label">Walk-in</span><input id="setupHookNotInvited" placeholder="https://…" /></label>
+        </div>
+      </div>
+
       <p class="hint" id="attendanceActionsSummary">Tags on · no workflows · no call report webhook.</p>
+
+      <div id="attApiOnlySections">
 
       <h3 class="detail__sub">1. Label results in Vibesuite</h3>
       <p class="hint">One tag per result. Blank uses the server defaults; a blank Brief visit tag falls back to the Attended tag.</p>
@@ -911,9 +956,10 @@
         </div>
         <p class="muted" id="attAiNote">Review first shows proposals in the call before anything is applied. Apply automatically adds eligible matches.</p>
       </div>
+      </div>
 
-      <h3 class="detail__sub">3. Send the call report to a webhook (optional)</h3>
-      <p class="hint">By default, one POST per call with everyone in the report — attended, brief visit, no-show and walk-in — in one flat list. This runs alongside the tags and workflows above, not instead of them.</p>
+      <h3 class="detail__sub" id="attRosterHeading">3. Send the call report to a webhook (optional)</h3>
+      <p class="hint" id="attRosterHint">By default, one POST per call with everyone in the report — attended, brief visit, no-show and walk-in — in one flat list. This runs alongside the tags and workflows above, not instead of them.</p>
       <label class="field"><span class="field__label">Webhook URL</span><input id="attRosterUrl" placeholder="https://hooks.example.com/attendance" /></label>
       <div class="sender__grid">
         <label class="field"><span class="field__label">Format</span><select id="attRosterShape"><option value="flat">One flat list of everyone (recommended)</option><option value="segments">One request per result group</option><option value="session">One request, grouped by result</option></select></label>
@@ -928,6 +974,7 @@
         <span class="advanced-toggle__state" id="attAdvancedState">Show</span>
       </button>
       <div id="attAdvancedBody" class="advanced-body" hidden>
+        <div id="attDeliveryModeWrap">
         <h4 class="detail__sub">How tags are sent</h4>
         <fieldset class="field">
           <label class="radio"><input type="radio" name="attendanceDeliveryMode" value="both" /> Update Vibesuite directly and start webhooks (recommended)</label>
@@ -935,6 +982,7 @@
           <label class="radio"><input type="radio" name="attendanceDeliveryMode" value="webhook" /> Only start webhooks</label>
           <p class="hint">Controls tags and per-person webhooks. Workflows and AI matching are separate.</p>
         </fieldset>
+        </div>
 
         <h4 class="detail__sub">Per-person webhooks</h4>
         <p class="hint">Send a webhook when someone matches every condition. These are separate from workflow rules.</p>
