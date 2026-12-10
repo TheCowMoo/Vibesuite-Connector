@@ -247,6 +247,119 @@
     $$('textarea.rich-text:not([data-rich-ready])', root || document).forEach(enhanceRichTextarea);
   }
 
+  /* ---- Hover help: a small "i" next to stats explains what the number means ---- */
+  var infoPop = null;
+  var infoPopFor = null;
+
+  function infoTipHtml(text) {
+    return '<button type="button" class="info-tip" data-info="' + esc(text) + '" aria-label="What this means: ' + esc(text) + '">i</button>';
+  }
+
+  /** Add an "i" to every table header and stat label the glossary knows, once per element. */
+  function annotateStatHelp(root) {
+    if (!window.StatHelp) return;
+    $$('th, .summary__label, .stat > .stat__label:nth-child(2)', root || document).forEach(function (el) {
+      if (el.dataset.helpDone) return;
+      el.dataset.helpDone = '1';
+      if (el.querySelector('.info-tip')) return;
+      var text = window.StatHelp.helpFor(el.textContent);
+      if (!text) return;
+      el.removeAttribute('title');
+      attachInfoTip(el, text);
+    });
+  }
+
+  /** Append the "i", glued to the label's last word so it never wraps onto a line of its own. */
+  function attachInfoTip(el, text) {
+    var last = null;
+    for (var n = el.lastChild; n; n = n.previousSibling) {
+      if (n.nodeType === 3 && n.nodeValue.trim()) { last = n; break; }
+      if (n.nodeType === 1) break;
+    }
+    if (!last) {
+      el.insertAdjacentHTML('beforeend', infoTipHtml(text));
+      return;
+    }
+    var value = last.nodeValue.replace(/\s+$/, '');
+    var cut = value.lastIndexOf(' ') + 1;
+    var glue = document.createElement('span');
+    glue.className = 'info-tip-glue';
+    glue.textContent = value.slice(cut);
+    glue.insertAdjacentHTML('beforeend', infoTipHtml(text));
+    last.nodeValue = value.slice(0, cut);
+    el.insertBefore(glue, last.nextSibling);
+  }
+
+  function showInfoPop(btn) {
+    if (!infoPop) {
+      infoPop = document.createElement('div');
+      infoPop.className = 'info-pop';
+      infoPop.setAttribute('role', 'tooltip');
+      infoPop.hidden = true;
+      document.body.appendChild(infoPop);
+    }
+    if (infoPopFor && infoPopFor !== btn) infoPopFor.setAttribute('aria-expanded', 'false');
+    infoPopFor = btn;
+    btn.setAttribute('aria-expanded', 'true');
+    infoPop.textContent = btn.getAttribute('data-info');
+    infoPop.hidden = false;
+    // Below the icon and kept on screen; above it when there is no room below.
+    var r = btn.getBoundingClientRect();
+    var w = infoPop.offsetWidth;
+    var h = infoPop.offsetHeight;
+    var left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    var top = r.bottom + 8;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 8);
+    infoPop.style.left = left + 'px';
+    infoPop.style.top = top + 'px';
+  }
+
+  function hideInfoPop() {
+    if (infoPop) infoPop.hidden = true;
+    if (infoPopFor) infoPopFor.setAttribute('aria-expanded', 'false');
+    infoPopFor = null;
+  }
+
+  document.addEventListener('mouseover', function (e) {
+    var btn = e.target.closest && e.target.closest('button.info-tip');
+    if (btn) showInfoPop(btn);
+  });
+  document.addEventListener('mouseout', function (e) {
+    var btn = e.target.closest && e.target.closest('button.info-tip');
+    if (btn && btn === infoPopFor && document.activeElement !== btn) hideInfoPop();
+  });
+  document.addEventListener('focusin', function (e) {
+    if (e.target.matches && e.target.matches('button.info-tip')) showInfoPop(e.target);
+  });
+  document.addEventListener('focusout', function (e) {
+    if (e.target === infoPopFor) hideInfoPop();
+  });
+  // A tap on a touch screen toggles it; the click must not also sort a table or open a row.
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('button.info-tip');
+    if (!btn) {
+      if (infoPopFor) hideInfoPop();
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    if (infoPopFor === btn && infoPop && !infoPop.hidden) hideInfoPop();
+    else showInfoPop(btn);
+  }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && infoPopFor) hideInfoPop(); });
+  window.addEventListener('scroll', hideInfoPop, true);
+
+  // Stats are rendered all over the panel; annotate whatever appears, at most once per frame.
+  var statHelpQueued = false;
+  new MutationObserver(function () {
+    if (statHelpQueued) return;
+    statHelpQueued = true;
+    requestAnimationFrame(function () {
+      statHelpQueued = false;
+      annotateStatHelp(document);
+    });
+  }).observe(document.body, { childList: true, subtree: true });
+
   function setRichTextareaValue(target, value, plain) {
     var textarea = typeof target === 'string' ? document.getElementById(target) : target;
     if (!textarea) return;
@@ -10007,19 +10120,35 @@
   function campaignVariantStatsHtml(stats) {
     if (!stats || !stats.variants || stats.variants.length < 2) return '';
     var withAtt = !!stats.hasAttendance;
-    var head = '<tr><th>Copy</th><th>Sent</th><th>Yes</th><th>No</th><th>Maybe</th><th>No reply</th>' +
-      (withAtt ? '<th>Showed up</th>' : '') +
-      '<th>RSVP %</th><th>Accept %</th><th>Fail %</th><th title="Yes ÷ (Yes + Maybe); target >70%">Yes %</th></tr>';
+    var pct = function (n) { return (Number(n) || 0) + '%'; };
+    // The comparison columns come first, so they stay in view on narrow screens.
+    var head = '<tr><th>Version</th><th class="num">Sent</th><th class="num">Said yes %</th><th class="num">Yes rate</th>' +
+      '<th class="num">Replied</th><th class="num">Yes</th><th class="num">No</th><th class="num">Maybe</th>' +
+      '<th class="num">No reply</th>' + (withAtt ? '<th class="num">Showed up</th>' : '') +
+      '<th class="num">Failed %</th></tr>';
+    // The version with the highest share of Yes replies, marked only when it clearly leads.
+    var best = stats.variants.reduce(function (top, v) {
+      return !top || v.acceptanceRate > top.acceptanceRate ? v : top;
+    }, null);
+    var tie = stats.variants.filter(function (v) { return best && v.acceptanceRate === best.acceptanceRate; }).length > 1;
     var body = stats.variants.map(function (v) {
-      return '<tr><td><strong>' + esc(v.variant) + '</strong></td><td>' + v.sent + '</td><td>' + v.accepted +
-        '</td><td>' + v.declined + '</td><td>' + v.tentative + '</td><td>' + v.noResponse + '</td>' +
-        (withAtt ? '<td>' + v.attended + '</td>' : '') +
-        '<td>' + v.rsvpRate + '</td><td>' + v.acceptanceRate + '</td>' +
-        '<td>' + (v.failedRate || 0) + '</td>' +
-        '<td>' + yesRateChip(v.responseRate, v.accepted + v.tentative) + '</td></tr>';
+      var lead = best === v && !tie && v.accepted > 0;
+      return '<tr' + (lead ? ' class="is-lead"' : '') + '><td><strong>' + esc(v.variant) + '</strong>' +
+        (lead ? ' <span class="lead-mark" title="Highest share of Yes replies so far">most yeses</span>' : '') + '</td>' +
+        '<td class="num">' + fmtCount(v.sent) + '</td>' +
+        '<td class="num"><strong>' + pct(v.acceptanceRate) + '</strong></td>' +
+        '<td class="num">' + yesRateChip(v.responseRate, v.accepted + v.tentative) + '</td>' +
+        '<td class="num">' + pct(v.rsvpRate) + '</td>' +
+        '<td class="num">' + fmtCount(v.accepted) + '</td><td class="num">' + fmtCount(v.declined) + '</td>' +
+        '<td class="num">' + fmtCount(v.tentative) + '</td><td class="num">' + fmtCount(v.noResponse) + '</td>' +
+        (withAtt ? '<td class="num">' + fmtCount(v.attended) + '</td>' : '') +
+        '<td class="num">' + pct(v.failedRate) + '</td></tr>';
     }).join('');
-    return '<h3 class="detail__sub">What happened, per copy variant</h3>' +
-      '<table class="map"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
+    return '<h3 class="detail__sub">How each version of the invite did</h3>' +
+      '<p class="muted">Each row is one version of your invite, sent to an equal share of the audience. ' +
+      'Compare <strong>Said yes %</strong> to see which version gets the most sign-ups. Hover the ' +
+      '<span class="info-tip" aria-hidden="true" style="cursor:default">i</span> next to any column to see what it means.</p>' +
+      '<div class="table-scroll"><table class="map variant-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
   }
 
   function openTestCopy(variantId) {

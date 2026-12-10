@@ -1592,3 +1592,34 @@ fieldset.field legend { margin-bottom: 0.4rem; }
   .send-summary { grid-template-columns: 1fr; gap: 0.1rem; }
   .send-summary dd { margin-bottom: 0.4rem; }
 }
+
+/* ---- "What does this number mean?" hover help ---- */
+.info-tip {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 15px; height: 15px; margin-left: 5px; padding: 0;
+  border: 1px solid currentColor; border-radius: 50%;
+  background: none; color: inherit; opacity: 0.5;
+  font: italic 700 10px/1 Georgia, 'Times New Roman', serif;
+  text-transform: none; letter-spacing: 0;
+  vertical-align: middle; cursor: help; flex-shrink: 0;
+}
+.info-tip:hover, .info-tip:focus-visible, .info-tip[aria-expanded="true"] { opacity: 1; }
+.info-tip:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.info-pop {
+  position: fixed; z-index: 10000; max-width: 300px;
+  padding: 9px 11px; border-radius: 8px;
+  background: var(--navy); color: #fff;
+  font-size: 12.5px; font-weight: 400; line-height: 1.5;
+  text-transform: none; letter-spacing: normal; text-align: left;
+  box-shadow: 0 8px 24px rgba(13, 22, 61, 0.25);
+  pointer-events: none;
+}
+.info-pop[hidden] { display: none; }
+.info-tip-glue { white-space: nowrap; }
+.variant-table th, .variant-table td { padding-left: 8px; padding-right: 8px; }
+.variant-table td.num, .variant-table th.num { text-align: right; }
+.variant-table td { white-space: nowrap; }
+.variant-table tr.is-lead td { background: rgba(22, 163, 74, 0.06); }
+.lead-mark {
+  margin-left: 6px; font-size: 11px; font-weight: 600; color: #15803d; white-space: nowrap;
+}
