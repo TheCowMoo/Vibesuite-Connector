@@ -34,6 +34,7 @@ vi.mock('../../src/ghl/contacts', () => ({
   addContactToWorkflow: vi.fn(),
 }));
 vi.mock('../../src/video', () => ({ getProvider: vi.fn() }));
+vi.mock('../../src/domain/webhookCampaign', () => ({ campaignForSession: async () => ({ campaignId: 'camp1', campaignName: 'Nov 10 webinar' }) }));
 
 import { dispatchSession } from '../../src/workers/attendance';
 
@@ -94,7 +95,7 @@ describe('simple result webhook dispatch', () => {
     expect(mocks.postWebhook).toHaveBeenCalledTimes(2);
     expect(mocks.postWebhook).toHaveBeenCalledWith(
       'https://hooks.example.com/attended',
-      expect.objectContaining({ email: 'ada@example.com', segment: 'attended' }),
+      expect.objectContaining({ email: 'ada@example.com', segment: 'attended', campaignName: 'Nov 10 webinar', campaignId: 'camp1' }),
     );
     expect(mocks.postWebhook).toHaveBeenCalledWith(
       'https://hooks.example.com/no-show',

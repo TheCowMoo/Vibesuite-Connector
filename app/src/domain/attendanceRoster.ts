@@ -21,6 +21,8 @@ export interface RosterMeta {
   sessionType?: string;
   provider?: string;
   invitedSource?: string;
+  campaignId?: string;
+  campaignName?: string;
   /** Injectable for tests. Defaults to now. */
   generatedAt?: string;
 }
@@ -32,6 +34,9 @@ interface RosterBase {
   sessionType?: string;
   provider?: string;
   invitedSource?: string;
+  /** The campaign (webinar) this call belongs to. Not part of the revision. */
+  campaignId?: string | null;
+  campaignName?: string | null;
   counts: AttendanceSegments['counts'];
   generatedAt: string;
   revision: string;
@@ -75,6 +80,14 @@ function metaFields(meta: RosterMeta) {
     provider: meta.provider,
     invitedSource: meta.invitedSource,
   };
+}
+
+/**
+ * Kept out of the revision on purpose: adding the campaign name must not make every existing call
+ * report look changed and get sent again.
+ */
+function campaignMeta(meta: RosterMeta) {
+  return { campaignId: meta.campaignId ?? null, campaignName: meta.campaignName ?? null };
 }
 
 /** Only the fields a roster consumer needs — not the provider's internal ids and raw payload. */
@@ -131,7 +144,7 @@ export function buildRosterPayloads(
       count: people.length,
       people,
     };
-    return [{ ...base, generatedAt, revision: stableRevision(base) }];
+    return [{ ...base, ...campaignMeta(meta), generatedAt, revision: stableRevision(base) }];
   }
 
   if (shape === 'session') {
@@ -146,7 +159,7 @@ export function buildRosterPayloads(
         not_invited: rosterSegment(segments.not_invited),
       },
     };
-    return [{ ...base, generatedAt, revision: stableRevision(base) }];
+    return [{ ...base, ...campaignMeta(meta), generatedAt, revision: stableRevision(base) }];
   }
 
   return ATTENDANCE_SEGMENTS.filter((segment) => segments[segment].length > 0).map((segment) => {
@@ -158,7 +171,7 @@ export function buildRosterPayloads(
       count: segments[segment].length,
       people: rosterSegment(segments[segment]),
     };
-    return { ...base, generatedAt, revision: stableRevision(base) };
+    return { ...base, ...campaignMeta(meta), generatedAt, revision: stableRevision(base) };
   });
 }
 

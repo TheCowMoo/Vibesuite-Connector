@@ -16,6 +16,7 @@ import { tryClaimDispatch, releaseDispatch } from '../domain/dispatchGuard';
 import { matchingRules, type ConditionContext } from '../domain/condition';
 import { saveSnapshot } from '../domain/snapshotStore';
 import { isCampaignTestEvent } from '../domain/campaignStore';
+import { campaignForEvent, type WebhookCampaign } from '../domain/webhookCampaign';
 import { mapping } from '../ghl/mapping';
 import { updateAppointmentStatus } from '../ghl/appointments';
 import { addTags, removeTags, setDnd, updateCustomField, addNote } from '../ghl/contacts';
@@ -150,6 +151,11 @@ async function dispatchChange(conn: StoredConnection, change: AttendeeChange): P
   try {
     let contact: { id: string } | null = null;
     let appointment: { id: string } | null = null;
+    // Which campaign this reply is about; a lookup failure must not block the RSVP itself.
+    const campaign: WebhookCampaign | null = await campaignForEvent(connectionId, change.event).catch((err) => {
+      logger.warn({ connectionId, eventId: change.eventId, err: (err as Error).message }, 'campaign lookup for RSVP failed');
+      return null;
+    });
 
     if (mode === 'api' || mode === 'both') {
       contact = await mapping.resolveContact(conn, change.email);
@@ -185,13 +191,13 @@ async function dispatchChange(conn: StoredConnection, change: AttendeeChange): P
 
     if (mode === 'webhook' || mode === 'both') {
       if (action.webhookBranch) {
-        await dispatchGhlWebhook(conn, action.webhookBranch, buildWebhookPayload(change, { contact, appointment }, fingerprint));
+        await dispatchGhlWebhook(conn, action.webhookBranch, buildWebhookPayload(change, { contact, appointment, campaign }, fingerprint));
       }
-      await dispatchMatchingRules(conn, change, fingerprint, contact, appointment);
+      await dispatchMatchingRules(conn, change, fingerprint, contact, appointment, campaign);
     }
 
     try {
-      await saveSnapshot(connectionId, buildWebhookPayload(change, { contact, appointment }, fingerprint));
+      await saveSnapshot(connectionId, buildWebhookPayload(change, { contact, appointment, campaign }, fingerprint));
     } catch (err) {
       logger.warn({ connectionId, err: (err as Error).message }, 'failed to save payload snapshot');
     }
@@ -215,7 +221,8 @@ async function dispatchMatchingRules(
   change: AttendeeChange,
   fingerprint: string,
   contact: { id: string } | null,
-  appointment: { id: string } | null
+  appointment: { id: string } | null,
+  campaign: WebhookCampaign | null = null
 ): Promise<void> {
   if (!conn.rules || conn.rules.length === 0) return;
 
@@ -230,7 +237,7 @@ async function dispatchMatchingRules(
   const matched = matchingRules(conn.rules, ctx);
   for (const rule of matched) {
     try {
-      const payload = buildWebhookPayload(change, { contact, appointment }, `${fingerprint}:rule:${rule.id}`);
+      const payload = buildWebhookPayload(change, { contact, appointment, campaign }, `${fingerprint}:rule:${rule.id}`);
       await postWebhook(rule.webhookUrl, payload);
       logger.info({ connectionId: conn.id, ruleId: rule.id, ruleName: rule.name }, 'automation rule webhook fired');
     } catch (err) {

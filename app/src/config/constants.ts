@@ -146,6 +146,8 @@ export const REDIS_KEYS = {
   campaignRecipients: (id: string) => `campaign:${id}:recipients`,
   campaignVariantMap: (id: string) => `campaign:${id}:variants`,
   campaignTestEvent: (connectionId: string, eventId: string) => `campaign:test-event:${connectionId}:${eventId}`,
+  /** Which campaign (and variant) a sent calendar event belongs to, for RSVP webhooks. */
+  campaignEvent: (connectionId: string, eventId: string) => `campaign:event:${connectionId}:${eventId}`,
   campaignTestCopyLock: (id: string) => `campaign:${id}:test-copy-lock`,
   campaignCopySuggestionLock: (id: string) => `campaign:${id}:copy-suggestion-lock`,
   campaignQueue: (id: string, connectionId: string) => `campaign:${id}:queue:${connectionId}`,

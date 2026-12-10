@@ -3859,6 +3859,7 @@
       pendingWorkflowSeed = null;
       document.getElementById('attendanceSnapshot').textContent = JSON.stringify({
         event: 'attendance.result', sessionId: 'sess_…', provider: 'zoom', title: session ? session.title : sourceName,
+        campaignId: 'camp_…', campaignName: 'Nov 10 webinar',
         segment: 'no_show', invited: false, invitedSource: 'campaign',
         email: 'person@example.com', status: 'no_show',
         segmentCounts: { invited: 142, attended: 65, partial: 33, noShow: 44, notInvited: 17, attendanceRate: 69 },
@@ -3869,6 +3870,7 @@
       }, null, 2);
       document.getElementById('attendanceRosterSnapshot').textContent = JSON.stringify({
         event: 'attendance.call', version: 1, sessionId: 'sess_…', sessionTitle: session ? session.title : sourceName,
+        campaignId: 'camp_…', campaignName: 'Nov 10 webinar',
         provider: 'zoom', invitedSource: 'campaign',
         counts: { invited: 142, attended: 65, partial: 33, noShow: 44, notInvited: 17, attendanceRate: 69 },
         count: 159,

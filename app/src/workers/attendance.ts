@@ -51,6 +51,7 @@ import {
   resultWebhookFingerprint,
   webhookForSegment,
 } from '../domain/resultWebhooks';
+import { campaignForSession, type WebhookCampaign } from '../domain/webhookCampaign';
 import axios from 'axios';
 
 function buildPayload(
@@ -59,6 +60,7 @@ function buildPayload(
   report: AttendanceReport,
   segment: AttendanceSegment,
   segments: AttendanceSegments,
+  campaign: WebhookCampaign | null = null,
 ): Record<string, unknown> {
   return {
     event: 'attendance.result',
@@ -66,6 +68,9 @@ function buildPayload(
     provider: session.provider,
     sessionType: session.sessionType ?? 'meeting',
     title: session.title,
+    // The webinar by the name the operator gave it, for tagging per webinar in GHL.
+    campaignId: campaign?.campaignId ?? null,
+    campaignName: campaign?.campaignName ?? null,
     segment,
     invited: segment !== 'not_invited',
     invitedSource: report.invitedSource ?? 'none',
@@ -279,7 +284,8 @@ export async function syncSession(sessionId: string): Promise<AttendanceReport> 
       await saveAttendance(report);
       const sampleSegments = buildAttendanceSegments(report);
       const sample = pickSampleSegment(sampleSegments);
-      session.samplePayload = buildPayload(session, sample.person, report, sample.segment, sampleSegments);
+      const sampleCampaign = await campaignForSession(session.id).catch(() => null);
+      session.samplePayload = buildPayload(session, sample.person, report, sample.segment, sampleSegments, sampleCampaign);
     }
 
     session.status = outcome;
@@ -343,6 +349,7 @@ export async function dispatchSession(
   const actions = conn ? effectiveAttendanceActions(session, conn) : null;
   const simpleWebhooks = session.attendanceResultWebhooks;
   const simpleWebhooksEnabled = hasResultWebhooks(simpleWebhooks);
+  const campaign = await campaignForSession(session.id).catch(() => null);
   const actionsEnabled = !!(conn && actions);
   const ghlApiEnabled = actionsEnabled && hasGhlCredentials(conn);
   const ghlMode = actions?.deliveryMode ?? 'both';
@@ -440,7 +447,7 @@ export async function dispatchSession(
                 const rules = matchingRules(actions.rules, ctx);
                 for (const rule of rules) {
                   try {
-                    await postWebhook(rule.webhookUrl, buildPayload(session, person, report, segment, segments));
+                    await postWebhook(rule.webhookUrl, buildPayload(session, person, report, segment, segments, campaign));
                     logger.info({ sessionId, ruleId: rule.id, email, segment }, 'attendance rule webhook fired');
                   } catch (err) {
                     logger.error({ sessionId, ruleId: rule.id, err: (err as Error).message }, 'attendance rule webhook failed');
@@ -463,7 +470,7 @@ export async function dispatchSession(
           try {
             await withRetry(
               async () => {
-                await postWebhook(webhookUrl, buildPayload(session, person, report, segment, segments));
+                await postWebhook(webhookUrl, buildPayload(session, person, report, segment, segments, campaign));
               },
               { attempts: 3, baseDelayMs: 400 },
             );
@@ -581,6 +588,7 @@ async function deliverRoster(
   const settings = actions?.roster;
   if (!conn || !actions) return { sent: 0, skipped: true, reason: 'no_connection' };
   if (!settings?.url) return { sent: 0, skipped: true, reason: 'not_configured' };
+  const campaign = await campaignForSession(session.id).catch(() => null);
 
   const payloads = buildRosterPayloads(
     segments,
@@ -590,6 +598,7 @@ async function deliverRoster(
       sessionType: session.sessionType ?? 'meeting',
       provider: session.provider,
       invitedSource: report.invitedSource,
+      ...(campaign ? { campaignId: campaign.campaignId, campaignName: campaign.campaignName } : {}),
     },
     settings.shape ?? 'flat',
   );

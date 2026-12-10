@@ -225,6 +225,40 @@ export async function markCampaignTestEvent(connectionId: string, eventId: strin
   await redis.set(REDIS_KEYS.campaignTestEvent(connectionId, eventId), '1', 'EX', 60 * 60 * 24 * 30);
 }
 
+/** RSVPs can arrive long after the send, so the link outlives any realistic campaign. */
+const CAMPAIGN_EVENT_TTL_SECONDS = 60 * 60 * 24 * 400;
+
+export async function markCampaignEvent(
+  connectionId: string,
+  eventId: string,
+  campaignId: string,
+  variant?: string,
+): Promise<void> {
+  if (!eventId) return;
+  await redis.set(
+    REDIS_KEYS.campaignEvent(connectionId, eventId),
+    JSON.stringify({ campaignId, ...(variant ? { variant } : {}) }),
+    'EX',
+    CAMPAIGN_EVENT_TTL_SECONDS,
+  );
+}
+
+export async function getCampaignEventLink(
+  connectionId: string,
+  eventId: string,
+): Promise<{ campaignId: string; variant?: string } | null> {
+  if (!eventId) return null;
+  const raw = await redis.get(REDIS_KEYS.campaignEvent(connectionId, eventId));
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as { campaignId?: unknown; variant?: unknown };
+    if (typeof parsed.campaignId !== 'string') return null;
+    return { campaignId: parsed.campaignId, ...(typeof parsed.variant === 'string' ? { variant: parsed.variant } : {}) };
+  } catch {
+    return null;
+  }
+}
+
 export async function isCampaignTestEvent(connectionId: string, eventId: string): Promise<boolean> {
   if (!eventId) return false;
   return (await redis.exists(REDIS_KEYS.campaignTestEvent(connectionId, eventId))) === 1;

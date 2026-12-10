@@ -257,6 +257,21 @@ the URL changes, the new destination is treated as a new target.
 The payload is the normal per-person attendance payload and includes the person, `segment`
 (`attended`, `partial`, `no_show` or `not_invited`), minutes and session details.
 
+#### Which webinar a webhook is about
+
+Every webhook names the campaign it belongs to, using the name you gave the campaign (for example
+`Nov 10 webinar`), so one GHL workflow can tag people per webinar:
+
+- **RSVP webhooks** (yes / maybe / no, and automation rules): `campaignId`, `campaignName` and
+  `campaignVariant` (the A/B version the person received).
+- **After-call webhooks** (per-person results and post-call webhooks): `campaignId` and `campaignName`,
+  next to the call's own `title`.
+- **Call report**: `campaignId` and `campaignName`, next to `sessionTitle`.
+
+The fields are always present and are `null` when the event or call is not from a campaign (for
+example a one-off invitation or a call not linked to a campaign). For a call linked to several
+campaigns, the most recently started one is named.
+
 #### After-call setups
 
 After-call actions are separate from the Google accounts that send invitations. Open

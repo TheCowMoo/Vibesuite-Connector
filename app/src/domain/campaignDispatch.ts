@@ -28,6 +28,7 @@ import {
   getCampaign,
   getCampaignVariantMap,
   listAllCampaigns,
+  markCampaignEvent,
   markCampaignTestEvent,
   popQueue,
   pushQueue,
@@ -352,6 +353,10 @@ export async function sendFromSender(
           );
 
           sent += part.length;
+          // Lets RSVP webhooks say which campaign (and variant) the reply belongs to.
+          await markCampaignEvent(ps.connectionId, res.id, campaignId, variant.id).catch((err) => {
+            logger.warn({ campaignId, eventId: res.id, err: (err as Error).message }, 'could not link event to campaign');
+          });
           for (const email of part) {
             await saveRecipient(campaignId, {
               email,

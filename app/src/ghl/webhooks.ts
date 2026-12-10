@@ -1,3 +1,4 @@
+import { campaignPayloadFields, type WebhookCampaign } from '../domain/webhookCampaign';
 import axios from 'axios';
 import { logger } from '../lib/logger';
 import type { StoredConnection } from '../domain/connection';
@@ -24,11 +25,17 @@ export async function postWebhook(url: string, payload: Record<string, unknown>)
 
 export function buildWebhookPayload(
   change: AttendeeChange,
-  context: { contact?: { id: string } | null; appointment?: { id: string } | null },
+  context: {
+    contact?: { id: string } | null;
+    appointment?: { id: string } | null;
+    /** The campaign the invitation came from, so receivers can tag per webinar. */
+    campaign?: WebhookCampaign | null;
+  },
   idempotencyKey?: string
 ): Record<string, unknown> {
   return {
     eventId: change.eventId,
+    ...campaignPayloadFields(context.campaign ?? null),
     email: change.email,
     responseStatus: change.newStatus,
     previousStatus: change.previousStatus ?? null,
