@@ -1,3 +1,4 @@
+/* GENERATED FILE. Edit the files in app/panel/ and run `npm run build:panel`; changes made here are overwritten. */
 (function () {
   'use strict';
 

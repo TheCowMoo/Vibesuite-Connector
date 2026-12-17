@@ -9,6 +9,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build:panel": "node scripts/build-panel.mjs",
+    "check:panel": "node scripts/build-panel.mjs --check",
     "dev:api": "tsx watch src/api/server.ts",
     "dev:worker": "tsx watch src/workers/syncWorker.ts",
     "start:api": "node dist/api/server.js",
