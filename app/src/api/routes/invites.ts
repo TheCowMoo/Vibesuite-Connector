@@ -21,7 +21,6 @@ import {
   setScheduledInviteStatus,
   type ScheduledInviteRecord,
 } from '../../domain/scheduledInviteStore';
-import { logger } from '../../lib/logger';
 import { getRequestWorkspace } from '../middleware/requireAuth';
 import { requireWorkspaceFeature } from '../middleware/workspacePlan';
 import { bumpWorkspaceUsage, getWorkspace, getWorkspaceUsage } from '../../domain/workspaceStore';

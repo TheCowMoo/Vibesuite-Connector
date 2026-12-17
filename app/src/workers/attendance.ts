@@ -497,7 +497,7 @@ export async function dispatchSession(
     logger.info({ sessionId }, 'no per-person actions or result webhooks; skipping');
   }
 
-  let workflows = { applied: 0, skipped: 0, failed: 0 };
+  const workflows = { applied: 0, skipped: 0, failed: 0 };
   let workflowError: string | undefined;
   if (ghlApiEnabled && conn && actions) {
     try {

@@ -151,6 +151,11 @@ const EnvSchema = z.object({
   DOMAIN_HEALTH_CACHE_MINUTES: z.coerce.number().int().positive().default(360),
   LOG_LEVEL: z.string().default('info'),
   /**
+   * Optional. Error-level log lines are also posted here as `{ text, service, level, time }`
+   * (a Slack incoming webhook works as is). Repeats are throttled; see lib/alerts.ts.
+   */
+  ALERT_WEBHOOK_URL: z.string().url().optional(),
+  /**
    * Webhook URLs and a custom AI endpoint may not point at private or internal addresses
    * (see lib/outboundUrl.ts). Set true only for local development or a self-hosted AI gateway
    * on the same private network.

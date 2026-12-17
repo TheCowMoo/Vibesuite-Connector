@@ -9,6 +9,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
     "build:panel": "node scripts/build-panel.mjs",
     "check:panel": "node scripts/build-panel.mjs --check",
     "dev:api": "tsx watch src/api/server.ts",
@@ -40,9 +41,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.5",
+    "eslint": "^10.17.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^2.1.8"
   },
   "overrides": {

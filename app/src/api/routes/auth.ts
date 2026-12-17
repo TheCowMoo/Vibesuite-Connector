@@ -14,7 +14,7 @@ import {
   resetPassword,
   resolveSession,
 } from '../../domain/auth';
-import { getAuthUser, getRequestWorkspace, userIsPlatformStaff, WORKSPACE_COOKIE_NAME } from '../middleware/requireAuth';
+import { getAuthUser, userIsPlatformStaff, WORKSPACE_COOKIE_NAME } from '../middleware/requireAuth';
 import { addWorkspaceMember, ensureDefaultWorkspace, ensureUserWorkspace, listUserWorkspaces } from '../../domain/workspaceStore';
 import type { WorkspaceSummary } from '../../domain/workspace';
 import { passwordProblem } from '../../domain/passwordPolicy';

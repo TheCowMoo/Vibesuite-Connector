@@ -41,7 +41,6 @@ import { sendSystemEmail } from '../../domain/systemEmail';
 import { digestRecipients, getDigestSettings, saveDigestSettings, sendDigest } from '../../domain/weeklyDigestRun';
 import { parseDigestSettings } from '../../domain/weeklyDigest';
 import { getAuthUser, getRequestWorkspace, requirePlatformStaff, requireRole, userIsPlatformStaff } from '../middleware/requireAuth';
-import type { WorkspaceRole } from '../../domain/workspace';
 
 const ROLES: UserRole[] = ['owner', 'admin', 'member', 'viewer'];
 
