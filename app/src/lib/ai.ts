@@ -1,3 +1,4 @@
+import { assertOutboundUrl, guardedRequestConfig } from './outboundUrl';
 import axios from 'axios';
 import { AI_DEFAULTS, type AiSettings } from '../domain/aiSettings';
 import { extractJson } from './json';
@@ -17,7 +18,10 @@ export class AiJsonError extends Error {
 }
 
 function baseUrlFor(config: AiSettings): string {
-  return (config.baseUrl || AI_DEFAULTS[config.provider].baseUrl).replace(/\/+$/, '');
+  const baseUrl = (config.baseUrl || AI_DEFAULTS[config.provider].baseUrl).replace(/\/+$/, '');
+  // The base URL is editable in Settings → AI, so it gets the same guard as a webhook URL.
+  assertOutboundUrl(baseUrl);
+  return baseUrl;
 }
 
 async function generateOpenAi(
@@ -37,6 +41,7 @@ async function generateOpenAi(
   const res = await axios.post(`${baseUrlFor(config)}/chat/completions`, body, {
     headers: { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json' },
     timeout: 120000,
+    ...guardedRequestConfig(),
   });
   return res.data?.choices?.[0]?.message?.content ?? '';
 }
@@ -62,6 +67,7 @@ async function generateClaude(
         'Content-Type': 'application/json',
       },
       timeout: 120000,
+      ...guardedRequestConfig(),
     }
   );
   const content = res.data?.content ?? [];
@@ -88,6 +94,7 @@ async function generateGemini(
   const res = await axios.post(url, body, {
     headers: { 'Content-Type': 'application/json' },
     timeout: 120000,
+    ...guardedRequestConfig(),
   });
   const parts = res.data?.candidates?.[0]?.content?.parts ?? [];
   return parts.map((p: { text?: string }) => p.text ?? '').join('');

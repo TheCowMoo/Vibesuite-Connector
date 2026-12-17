@@ -1,3 +1,4 @@
+import { outboundUrlProblem } from '../lib/outboundUrl';
 import { sha256 } from '../lib/tokens';
 import type { AttendanceSegment } from './attendanceSegments';
 import type { AttendanceResultWebhooks } from './sessionStore';
@@ -34,6 +35,8 @@ export function parseResultWebhooks(body: unknown): ResultWebhookParseResult {
     if (!url) continue;
     if (url.length > 2048) return { ok: false, error: `${key} URL is too long` };
     if (!URL_RE.test(url)) return { ok: false, error: `${key} must start with http:// or https://` };
+    const problem = outboundUrlProblem(url);
+    if (problem) return { ok: false, error: `${key} cannot be used: ${problem}` };
     out[key] = url;
   }
 

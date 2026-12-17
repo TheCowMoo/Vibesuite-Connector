@@ -1,5 +1,5 @@
 import { campaignPayloadFields, type WebhookCampaign } from '../domain/webhookCampaign';
-import axios from 'axios';
+import { postToUserUrl } from '../lib/outboundUrl';
 import { logger } from '../lib/logger';
 import type { StoredConnection } from '../domain/connection';
 import type { GhlWebhookBranch } from '../domain/transform';
@@ -16,11 +16,11 @@ export async function dispatchGhlWebhook(
     logger.warn({ branch, connectionId: conn.id }, 'No webhook URL configured for branch; skipping');
     return;
   }
-  await axios.post(url, payload, { timeout: 15000 });
+  await postToUserUrl(url, payload, { timeout: 15000 });
 }
 
 export async function postWebhook(url: string, payload: Record<string, unknown>): Promise<void> {
-  await axios.post(url, payload, { timeout: 15000 });
+  await postToUserUrl(url, payload, { timeout: 15000 });
 }
 
 export function buildWebhookPayload(

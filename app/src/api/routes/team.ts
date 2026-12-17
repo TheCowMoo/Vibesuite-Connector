@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { outboundUrlProblem, postToUserUrl } from '../../lib/outboundUrl';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { env } from '../../config/env';
 import {
@@ -358,8 +358,9 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
   app.put('/api/team/settings', staffGuard, async (req, reply) => {
     const b = req.body as { inviteWebhookUrl?: string };
     const url = (b.inviteWebhookUrl ?? '').trim();
-    if (url && !/^https?:\/\//i.test(url)) {
-      reply.code(400).send({ error: 'webhook URL must start with http:// or https://' });
+    const urlProblem = url ? outboundUrlProblem(url) : null;
+    if (urlProblem) {
+      reply.code(400).send({ error: `webhook URL cannot be used: ${urlProblem}` });
       return;
     }
     await saveTeamSettings({ inviteWebhookUrl: url || undefined });
@@ -477,7 +478,7 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
     const url = await resolveInviteWebhookUrl();
     if (!url) return { ok: false, detail: 'no invite webhook configured' };
     try {
-      await axios.post(
+      await postToUserUrl(
         url,
         {
           type: 'team_invite_test',

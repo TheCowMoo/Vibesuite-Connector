@@ -20,7 +20,7 @@ import type { AiSettings } from '../../src/domain/aiSettings';
 const openai: AiSettings = { provider: 'openai', apiKey: 'key', model: 'gpt-4o-mini' };
 const claude: AiSettings = { provider: 'claude', apiKey: 'key', model: 'claude-3-5-sonnet-latest' };
 const gemini: AiSettings = { provider: 'gemini', apiKey: 'key', model: 'gemini-1.5-flash' };
-const custom: AiSettings = { provider: 'custom', apiKey: 'key', model: 'local', baseUrl: 'http://localhost:1234/v1' };
+const custom: AiSettings = { provider: 'custom', apiKey: 'key', model: 'local', baseUrl: 'https://gateway.example.com/v1' };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -82,5 +82,13 @@ describe('AI provider options', () => {
     });
 
     await expect(generateJson(openai, 'system', 'prompt')).rejects.toBeInstanceOf(AiJsonError);
+  });
+});
+
+describe('AI endpoint guard', () => {
+  it('refuses a base URL that points inside the private network', async () => {
+    const internal: AiSettings = { provider: 'custom', apiKey: 'key', model: 'local', baseUrl: 'http://redis:6379' };
+    await expect(generateText(internal, 'system', 'prompt')).rejects.toThrow(/blocked/);
+    expect(axiosPost).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import { outboundUrlProblem } from '../../lib/outboundUrl';
 import type { FastifyInstance } from 'fastify';
 import {
   getConnection,
@@ -58,6 +59,24 @@ interface UpdateConnectionBody {
   clearAttendanceRosterToken?: boolean;
 }
 
+/** Reason a webhook address in this request may not be used, or null. Blank entries are fine. */
+function webhookUrlsProblem(
+  urls: object | undefined,
+  rules: Array<{ webhookUrl?: string }> | undefined,
+): string | null {
+  const candidates: Array<[string, string | undefined]> = [
+    ...(Object.entries(urls ?? {}) as Array<[string, string | undefined]>),
+    ...(rules ?? []).map((rule, i): [string, string | undefined] => [`rule ${i + 1}`, rule?.webhookUrl]),
+  ];
+  for (const [label, value] of candidates) {
+    const url = typeof value === 'string' ? value.trim() : '';
+    if (!url) continue;
+    const problem = outboundUrlProblem(url);
+    if (problem) return `webhook URL (${label}) cannot be used: ${problem}`;
+  }
+  return null;
+}
+
 export async function connectionRoutes(app: FastifyInstance): Promise<void> {
   const adminGuard = { preHandler: requireRole('owner', 'admin') };
 
@@ -102,6 +121,12 @@ export async function connectionRoutes(app: FastifyInstance): Promise<void> {
       reply.code(403).send({
         error: `This workspace can link ${workspace.plan.limits.maxConnections} Google account${workspace.plan.limits.maxConnections === 1 ? '' : 's'} on the ${workspace.plan.tier} plan.`,
       });
+      return;
+    }
+
+    const createUrlProblem = webhookUrlsProblem(body.webhookUrls, body.rules);
+    if (createUrlProblem) {
+      reply.code(400).send({ error: createUrlProblem });
       return;
     }
 
@@ -172,6 +197,11 @@ export async function connectionRoutes(app: FastifyInstance): Promise<void> {
       if (body.clearAttendanceRosterToken) conn.attendanceRosterToken = undefined;
       const token = body.attendanceRoster.token?.trim();
       if (token) conn.attendanceRosterToken = token;
+    }
+    const patchUrlProblem = webhookUrlsProblem(body.webhookUrls, body.rules);
+    if (patchUrlProblem) {
+      reply.code(400).send({ error: patchUrlProblem });
+      return;
     }
     if (body.webhookUrls !== undefined) {
       conn.webhookUrls = {

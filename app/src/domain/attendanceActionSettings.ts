@@ -1,3 +1,4 @@
+import { outboundUrlProblem } from '../lib/outboundUrl';
 import { z } from 'zod';
 import type {
   AttendanceActionSnapshot,
@@ -161,6 +162,10 @@ export function parseAttendanceActionSettings(
       const url = parsed.data.url?.trim() || '';
       if (url && !/^https?:\/\/\S+$/i.test(url)) {
         return { ok: false, error: 'call report webhook URL must start with http:// or https://' };
+      }
+      const urlProblem = url ? outboundUrlProblem(url) : null;
+      if (urlProblem) {
+        return { ok: false, error: `call report webhook URL cannot be used: ${urlProblem}` };
       }
       roster = url
         ? { url, shape: normalizeRosterShape(parsed.data.shape, existing?.roster?.shape ?? 'flat') }

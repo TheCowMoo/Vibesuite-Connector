@@ -1,3 +1,4 @@
+import { postToUserUrl } from '../lib/outboundUrl';
 import { env } from '../config/env';
 import { logger } from '../lib/logger';
 import { inc } from '../lib/metrics';
@@ -52,7 +53,6 @@ import {
   webhookForSegment,
 } from '../domain/resultWebhooks';
 import { campaignForSession, type WebhookCampaign } from '../domain/webhookCampaign';
-import axios from 'axios';
 
 function buildPayload(
   session: SessionRecord,
@@ -559,7 +559,7 @@ async function postRosterPayload(
   let lastError: { response?: { status?: number }; message?: string } | undefined;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      await axios.post(settings.url, payload, { headers, timeout: 20000 });
+      await postToUserUrl(settings.url, payload, { headers, timeout: 20000 });
       return;
     } catch (err) {
       lastError = err as { response?: { status?: number }; message?: string };

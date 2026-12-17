@@ -150,6 +150,12 @@ const EnvSchema = z.object({
   // How long a domain-reputation snapshot stays fresh. Manual "Check now" bypasses it.
   DOMAIN_HEALTH_CACHE_MINUTES: z.coerce.number().int().positive().default(360),
   LOG_LEVEL: z.string().default('info'),
+  /**
+   * Webhook URLs and a custom AI endpoint may not point at private or internal addresses
+   * (see lib/outboundUrl.ts). Set true only for local development or a self-hosted AI gateway
+   * on the same private network.
+   */
+  ALLOW_PRIVATE_OUTBOUND_URLS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

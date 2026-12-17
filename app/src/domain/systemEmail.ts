@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { postToUserUrl } from '../lib/outboundUrl';
 import { logger } from '../lib/logger';
 import { resolveInviteWebhookUrl } from './teamSettings';
 import { resolveSystemEmailSettings, systemEmailConfigured } from './systemEmailSettings';
@@ -40,7 +40,7 @@ async function postWebhook(payload?: Record<string, unknown>): Promise<SystemEma
   if (!url) return { ok: false, via: 'none', detail: 'no system email configured' };
 
   try {
-    await axios.post(url, payload, { timeout: 15000 });
+    await postToUserUrl(url, payload, { timeout: 15000 });
     return { ok: true, via: 'webhook' };
   } catch (err) {
     const e = err as { response?: { status?: number; data?: unknown }; message?: string };

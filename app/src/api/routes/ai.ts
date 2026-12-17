@@ -1,3 +1,4 @@
+import { outboundUrlProblem } from '../../lib/outboundUrl';
 import type { FastifyInstance } from 'fastify';
 import {
   getAiSettings,
@@ -51,6 +52,12 @@ export async function aiRoutes(app: FastifyInstance): Promise<void> {
     const apiKey = b.apiKey ? b.apiKey : existing?.apiKey ?? '';
     if (!apiKey) {
       reply.code(400).send({ error: 'apiKey is required' });
+      return;
+    }
+
+    const baseUrlProblem = b.baseUrl ? outboundUrlProblem(b.baseUrl) : null;
+    if (baseUrlProblem) {
+      reply.code(400).send({ error: `base URL cannot be used: ${baseUrlProblem}` });
       return;
     }
 
