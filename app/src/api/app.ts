@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import Fastify, {
   type FastifyInstance,
   type FastifyReply,
@@ -63,6 +63,26 @@ export function trustProxyOption(trustedProxies: string): string[] | false {
   return list.length ? list : false;
 }
 
+/** Short fingerprint of the panel's own files (scripts, styles, shell). */
+export function panelAssetVersion(publicDir: string): string {
+  const hash = createHash('sha256');
+  const files = fs
+    .readdirSync(publicDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.(js|css|html)$/.test(entry.name))
+    .map((entry) => entry.name)
+    .sort();
+  for (const name of files) {
+    hash.update(name);
+    hash.update(fs.readFileSync(path.join(publicDir, name)));
+  }
+  return hash.digest('hex').slice(0, 12);
+}
+
+/** Add `?v=<version>` to the shell's own script and stylesheet URLs. */
+export function versionAssetUrls(html: string, version: string): string {
+  return html.replace(/((?:src|href)="\/static\/[^"?#]+\.(?:js|css))"/g, `$1?v=${version}"`);
+}
+
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // Fastify 5 takes a ready-made pino instance as `loggerInstance`; `logger` is only for
   // true/false or a plain options object.
@@ -102,8 +122,23 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   void app.register(fastifyStatic, { root: publicDir, prefix: '/static/' });
 
   // Production reads the shell once at boot; development keeps live-reload behaviour.
-  const spaHtml =
-    env.NODE_ENV === 'development' ? null : fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
+  // Outside development the shell's scripts and stylesheet are requested as `file.js?v=<hash>`.
+  // The hash changes whenever any panel file changes, so those URLs can be cached for a year:
+  // a returning visitor downloads nothing, and a deploy is picked up on the next page load.
+  const assetVersion = env.NODE_ENV === 'development' ? null : panelAssetVersion(publicDir);
+  const spaHtml = assetVersion
+    ? versionAssetUrls(fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8'), assetVersion)
+    : null;
+
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (assetVersion && req.url.startsWith('/static/') && reply.statusCode < 400) {
+      const query = req.url.split('?')[1] ?? '';
+      if (new URLSearchParams(query).get('v') === assetVersion) {
+        reply.header('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    }
+    return payload;
+  });
 
   // Control panel (single page). `/invite` serves the same shell so invite
   // links resolve; the client reads ?token= and shows the accept-invite view.
