@@ -3,6 +3,7 @@ import { REDIS_KEYS } from '../config/constants';
 import { env } from '../config/env';
 import { seal, open } from '../lib/crypto';
 import { currentWorkspaceId } from './workspaceContext';
+import { replaceRetiredModel } from './aiModels';
 
 export type AiProvider = 'openai' | 'claude' | 'gemini' | 'deepseek' | 'custom';
 
@@ -14,9 +15,9 @@ export interface AiSettings {
 }
 
 export const AI_DEFAULTS: Record<AiProvider, { model: string; baseUrl: string }> = {
-  openai: { model: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1' },
-  claude: { model: 'claude-3-5-sonnet-latest', baseUrl: 'https://api.anthropic.com/v1' },
-  gemini: { model: 'gemini-1.5-flash', baseUrl: 'https://generativelanguage.googleapis.com/v1beta' },
+  openai: { model: 'gpt-6-luna', baseUrl: 'https://api.openai.com/v1' },
+  claude: { model: 'claude-sonnet-5-5', baseUrl: 'https://api.anthropic.com/v1' },
+  gemini: { model: 'gemini-3.8-flash', baseUrl: 'https://generativelanguage.googleapis.com/v1beta' },
   deepseek: { model: 'deepseek-chat', baseUrl: 'https://api.deepseek.com/v1' },
   custom: { model: '', baseUrl: '' },
 };
@@ -39,6 +40,11 @@ export async function getAiSettings(): Promise<AiSettings | null> {
   try {
     const parsed = JSON.parse(raw) as AiSettings;
     parsed.apiKey = open(parsed.apiKey, env.CREDENTIALS_ENCRYPTION_KEY);
+    // A custom gateway names its own models; only translate names sent to the provider itself.
+    const usesProviderEndpoint =
+      parsed.provider !== 'custom' &&
+      (!parsed.baseUrl || parsed.baseUrl.replace(/\/+$/, '') === AI_DEFAULTS[parsed.provider]?.baseUrl);
+    if (usesProviderEndpoint && parsed.model) parsed.model = replaceRetiredModel(parsed.model);
     return parsed;
   } catch {
     return null;
