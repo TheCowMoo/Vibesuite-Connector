@@ -18,6 +18,22 @@ async function fillAuth(page: Page, fields: Record<string, string>) {
   await page.locator('#authSubmit').click();
 }
 
+/**
+ * Open the panel and sign in when it asks. The sign-in screen only appears after the panel has
+ * asked the server who we are, so wait for that answer before looking for it; checking straight
+ * after the page loads would skip signing in.
+ */
+async function openSignedIn(page: Page) {
+  const whoAmI = page.waitForResponse((res) => res.url().includes('/api/auth/me'));
+  await page.goto('/');
+  await whoAmI;
+  await expect(page.locator('#authGate, #view-campaigns:visible, #view-stats:visible').first()).toBeVisible();
+  if (await page.locator('#authGate').isVisible()) {
+    await fillAuth(page, { email: OWNER.email, password: OWNER.password });
+    await expect(page.locator('#authGate')).toBeHidden();
+  }
+}
+
 test('first run: create the owner account', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#authGate')).toBeVisible();
@@ -26,10 +42,7 @@ test('first run: create the owner account', async ({ page }) => {
 });
 
 test('owner signs in and invites a client as view-only', async ({ page }) => {
-  await page.goto('/');
-  if (await page.locator('#authGate').isVisible()) {
-    await fillAuth(page, { email: OWNER.email, password: OWNER.password });
-  }
+  await openSignedIn(page);
   await expect(page.locator('#view-campaigns')).toBeVisible();
 
   const res = await page.request.post('/api/team/invites', {
@@ -59,10 +72,7 @@ test('the client accepts and only sees results', async ({ browser, baseURL }) =>
 });
 
 test('signing out returns to the sign-in screen', async ({ page }) => {
-  await page.goto('/');
-  if (await page.locator('#authGate').isVisible()) {
-    await fillAuth(page, { email: OWNER.email, password: OWNER.password });
-  }
+  await openSignedIn(page);
   await page.locator('#accountBtn').click();
   await page.getByRole('button', { name: /sign out/i }).click();
   await expect(page.locator('#authGate')).toBeVisible();

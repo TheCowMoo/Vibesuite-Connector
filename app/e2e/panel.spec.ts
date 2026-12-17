@@ -77,7 +77,8 @@ test.describe('Begin sending', () => {
     const dialog = page.locator('#confirmBackdrop .modal');
     await expect(dialog.locator('#confirmTitle')).toHaveText(/can’t send yet/);
     await expect(dialog.locator('#confirmOk')).toBeHidden();
-    await dialog.getByRole('button', { name: 'Close' }).click();
+    // The dialog has two buttons named Close (the × and the footer button); use the footer one.
+    await dialog.locator('#confirmCancel').click();
     expect(calls.some((c) => c.path.endsWith('/start'))).toBe(false);
   });
 
@@ -114,7 +115,8 @@ test.describe('Undo after delete', () => {
   };
 
   async function deleteCampaign(page: import('@playwright/test').Page) {
-    await page.locator('.conn [data-menu-btn]').first().click();
+    // Other pages keep their own (hidden) cards in the DOM, so open the menu on this campaign's card.
+    await page.locator('.conn', { hasText: 'December Masterclass' }).locator('[data-menu-btn]').click();
     await page.locator('[data-action="campDelete"]').click();
     await page.locator('#confirmOk').click();
   }
