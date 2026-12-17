@@ -18,7 +18,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
 
@@ -28,12 +28,14 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Lint
+        run: npm run lint
+
       - name: Unit tests
         run: npm test -- --reporter=dot
 
   # Known vulnerabilities in what ships (devDependencies are left out: they never reach production).
-  # Fails on critical. High findings are printed but do not fail yet, because the remaining ones
-  # need major upgrades (fastify 5, zod 4) tracked separately; raise this to `high` once those land.
+  # The Fastify 5 and zod 4 upgrades cleared the list, so anything high or critical now fails.
   audit:
     runs-on: ubuntu-latest
     defaults:
@@ -43,11 +45,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: Report every finding
         run: npm audit --omit=dev || true
-      - name: Fail on critical
-        run: npm audit --omit=dev --audit-level=critical
+      - name: Fail on high or critical
+        run: npm audit --omit=dev --audit-level=high
 
   # Committed credentials, across the whole history.
   secrets:
@@ -72,7 +74,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: Install Playwright
         run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
       - name: Panel tests
@@ -102,7 +104,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
       - name: Build the server
