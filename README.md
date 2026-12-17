@@ -97,6 +97,8 @@ npm run migrate:workspaces                # idempotent; keeps old keys for rollb
 
 ```
 nginx/                 SSL termination + proxy
+app/panel/             control panel source, one file per area; `npm run build:panel` joins
+                       them into app/public/app.js (edit these, not app.js)
 app/src/api/           ingestion endpoint + dashboard + connections/OAuth routes
 app/src/oauth/         Google & GHL OAuth clients
 app/src/queue/         BullMQ + Redis
@@ -355,5 +357,6 @@ Key counters: `webhook_received_total`, `webhook_rejected_total`, `jobs_enqueued
   encrypted at rest in Redis. Without it, tokens are stored in plaintext (dev fallback).
 - GHL OAuth Marketplace endpoints/scope names and the appointment-status field name should be
   verified against the current GHL docs before going live.
-#   V i b e s u i t e - C o n n e c t o r  
+#   V i b e s u i t e - C o n n e c t o r 
+ 
  
