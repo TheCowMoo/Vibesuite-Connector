@@ -294,6 +294,24 @@
     return isNaN(d.getTime()) ? '' : campLocalInput(d);
   }
 
+  /**
+   * The campaign's time zone is a list to pick from, not a box to type a zone name into: a typo
+   * there used to reach Google as an invalid zone. The list is every zone the browser knows.
+   */
+  function setCampTimeZone(zone) {
+    var select = document.getElementById('campTz');
+    if (!select) return;
+    if (!select.dataset.filled) {
+      select.dataset.filled = '1';
+      var zones = [];
+      try { zones = Intl.supportedValuesOf('timeZone'); } catch (e) { zones = []; }
+      zones.forEach(function (name) { ensureOption(select, name, name.replace(/_/g, ' ')); });
+    }
+    var value = zone || 'UTC';
+    ensureOption(select, value, value.replace(/_/g, ' '));
+    select.value = value;
+  }
+
   function ensureOption(select, value, label) {
     if (!value) return;
     var exists = Array.prototype.some.call(select.options, function (o) { return o.value === value; });
@@ -353,7 +371,7 @@
     document.getElementById('campName').value = '';
     document.getElementById('campSummary').value = '';
     setRichTextareaValue('campDesc', '', true);
-    document.getElementById('campTz').value = FormatDate.currentZone();
+    setCampTimeZone(FormatDate.currentZone());
 
     var start = new Date(Date.now() + 86400000);
     start.setHours(10, 0, 0, 0);
@@ -456,7 +474,7 @@
     ensureOption(document.getElementById('campList'), camp.listId, 'Current list');
     document.getElementById('campSummary').value = ev.summary || '';
     setRichTextareaValue('campDesc', ev.description || '', false);
-    if (ev.timeZone) document.getElementById('campTz').value = ev.timeZone;
+    if (ev.timeZone) setCampTimeZone(ev.timeZone);
     document.getElementById('campStart').value = campEventInput(ev.start);
     document.getElementById('campEnd').value = campEventInput(ev.end);
     ensureOption(document.getElementById('campSession'), camp.sessionId, 'Linked call');

@@ -539,11 +539,13 @@
     bar.id = 'demoBanner';
     bar.className = 'demo-banner';
     bar.setAttribute('role', 'status');
-    // On phones only "Sample data · Leave" is shown, so the pill fits in the top bar between the logo and the menus.
+    // Wide screens: a pill in the top bar. Phones: a slim bar under the top bar, so it never covers the menus.
     bar.innerHTML = '<span><strong>Sample data</strong><span class="demo-banner__more"> · made-up business, nothing is saved or sent</span></span>' +
       '<button type="button" class="btn btn--ghost btn--sm" id="demoLeave" aria-label="Leave sample data">' +
       '<span class="demo-banner__more">Leave sample data</span><span class="demo-banner__short">Leave</span></button>';
-    document.body.appendChild(bar);
+    var topbar = document.querySelector('.topbar');
+    if (topbar && topbar.parentNode) topbar.parentNode.insertBefore(bar, topbar.nextSibling);
+    else document.body.appendChild(bar);
     document.getElementById('demoLeave').addEventListener('click', function () {
       demoMode.fromWalkthrough = false; // leave once, below, not again from the walkthrough's stop
       if (walkthrough.isOpen()) walkthrough.stop();

@@ -751,7 +751,7 @@
     if (mode !== 'user') {
       footer = '<p class="muted">Server-to-server uses the credentials above. Switch to the General App mode to authorise hosts.</p>';
     } else if (!ready) {
-      footer = '<p class="muted">Zoom sign-in is not set up yet. Create a General App in the Zoom App Marketplace, then set <code>ZOOM_OAUTH_CLIENT_ID</code> and <code>ZOOM_OAUTH_CLIENT_SECRET</code>.</p>';
+      footer = '<p class="muted">Zoom sign-in is not switched on for this server yet. Whoever looks after the server needs to create a General App in the Zoom App Marketplace and add its Client ID and Client Secret to the server settings.</p>';
     }
 
     var rows = accounts.map(function (a) {

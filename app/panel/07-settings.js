@@ -1,4 +1,16 @@
   /* ---- Settings ---- */
+  // The accent colour can be picked from a swatch or typed as a code; each keeps the other in step.
+  document.addEventListener('input', function (e) {
+    var t = e.target;
+    if (!t || !t.id) return;
+    if (t.id === 'wsBrandAccentPick') {
+      var text = document.getElementById('wsBrandAccent');
+      if (text) text.value = t.value.toUpperCase();
+    } else if (t.id === 'wsBrandAccent' && /^#[0-9a-f]{6}$/i.test(t.value.trim())) {
+      var pick = document.getElementById('wsBrandAccentPick');
+      if (pick) pick.value = t.value.trim();
+    }
+  });
   function loadInfo() {
     $('#settingsCards').innerHTML = '<div class="skeleton skel-card" style="height:180px"></div><div class="skeleton skel-card" style="height:180px"></div>';
     return api('/api/info').then(function (info) {
@@ -30,7 +42,12 @@
       '<div class="sender__grid">' +
         '<label class="field"><span class="field__label">Workspace name</span><input id="wsBrandName" value="' + esc(workspace.name) + '"' + (canEdit ? '' : ' disabled') + ' /></label>' +
         '<label class="field"><span class="field__label">Logo URL</span><input id="wsBrandLogo" placeholder="https://…" value="' + esc(branding.logoUrl || '') + '"' + (canEdit ? '' : ' disabled') + ' /></label>' +
-        '<label class="field"><span class="field__label">Accent colour</span><input id="wsBrandAccent" placeholder="#0D163D" value="' + esc(branding.accentColor || '') + '"' + (canEdit ? '' : ' disabled') + ' /></label>' +
+        '<div class="field"><label class="field__label" for="wsBrandAccent">Accent colour</label>' +
+          '<div class="color-field">' +
+            '<input type="color" id="wsBrandAccentPick" aria-label="Pick the accent colour" value="' +
+              esc(/^#[0-9a-f]{6}$/i.test(branding.accentColor || '') ? branding.accentColor : '#0D163D') + '"' + (canEdit ? '' : ' disabled') + ' />' +
+            '<input id="wsBrandAccent" placeholder="#0D163D" maxlength="7" value="' + esc(branding.accentColor || '') + '"' + (canEdit ? '' : ' disabled') + ' />' +
+          '</div></div>' +
         '<label class="field"><span class="field__label">Invite email from name</span><input id="wsBrandFromName" placeholder="Client name" value="' + esc(branding.fromName || '') + '"' + (canEdit ? '' : ' disabled') + ' /></label>' +
       '</div>' +
       (canEdit

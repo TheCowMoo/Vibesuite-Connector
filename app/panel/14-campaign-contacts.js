@@ -258,23 +258,39 @@
       { value: 'sent', label: 'Sort by sent date' }
     ];
 
+    // Search stays in view; everything else folds away so the contacts are not pushed off the
+    // first screen. The fold remembers whether it was open, and says how many filters are on.
+    var activeFilters = ['rsvp', 'zoom', 'send', 'followUp', 'sender', 'variant'].filter(function (key) { return !!q[key]; }).length;
     return '<div class="crm-filters">' +
       '<label class="field"><span class="field__label">Search</span>' +
         '<input data-crm-filter="q" value="' + esc(q.q || '') + '" placeholder="Name, email or company" /></label>' +
-      '<div class="field crm-reply" role="group" aria-label="Reply">' +
-        '<span class="field__label">Reply</span>' +
-        crmReplyCheckboxesHtml(data.summary, q.rsvp, 'data-crm-rsvp') +
-        crmReplyPresetsHtml('data-crm-rsvp-preset') +
-        '<span class="field__hint">None selected = all replies.</span>' +
-      '</div>' +
-      crmSelectHtml('Zoom', 'zoom', zoomOptions, q.zoom) +
-      crmSelectHtml('Send', 'send', sendOptions, q.send) +
-      crmSelectHtml('Follow-up', 'followUp', followOptions, q.followUp) +
-      crmSelectHtml('Sending account', 'sender', senderOptions, q.sender) +
-      crmSelectHtml('Copy', 'variant', variantOptions, q.variant) +
-      crmSelectHtml('Order', 'sort', sortOptions, q.sort || 'name') +
+      '<details class="crm-more" data-crm-more' + (state.filtersOpen ? ' open' : '') + '>' +
+        '<summary class="crm-more__toggle">' + icon('sliders') + 'Filters and sorting' +
+          (activeFilters ? '<span class="chip chip--neutral">' + activeFilters + ' on</span>' : '') + '</summary>' +
+        '<div class="crm-more__grid">' +
+          '<div class="field crm-reply" role="group" aria-label="Reply">' +
+            '<span class="field__label">Reply</span>' +
+            crmReplyCheckboxesHtml(data.summary, q.rsvp, 'data-crm-rsvp') +
+            crmReplyPresetsHtml('data-crm-rsvp-preset') +
+            '<span class="field__hint">None selected = all replies.</span>' +
+          '</div>' +
+          crmSelectHtml('Zoom', 'zoom', zoomOptions, q.zoom) +
+          crmSelectHtml('Send', 'send', sendOptions, q.send) +
+          crmSelectHtml('Follow-up', 'followUp', followOptions, q.followUp) +
+          crmSelectHtml('Sending account', 'sender', senderOptions, q.sender) +
+          crmSelectHtml('Copy', 'variant', variantOptions, q.variant) +
+          crmSelectHtml('Order', 'sort', sortOptions, q.sort || 'name') +
+        '</div>' +
+      '</details>' +
       '</div>';
   }
+
+  // `toggle` does not bubble, so listen while it travels down.
+  document.addEventListener('toggle', function (e) {
+    var fold = e.target;
+    if (!fold || !fold.matches || !fold.matches('[data-crm-more]')) return;
+    crmStateFor(fold.closest('#crmTabRoot') ? 'tab' : 'full').filtersOpen = fold.open;
+  }, true);
 
   function crmToolbarHtml(mode) {
     var actions = ['<button type="button" class="btn btn--ghost btn--sm" data-crm-refresh>Refresh</button>'];

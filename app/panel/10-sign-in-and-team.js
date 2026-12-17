@@ -897,8 +897,12 @@
           '<div class="conn__head"><span class="conn__name">' + esc(i.email) + '</span>' + roleChip(i.role) + '</div>' +
           '<div class="conn__meta"><span>Invited by ' + esc(i.invitedBy) + '</span>' +
             badge('Expires ' + FormatDate.formatDate(i.expiresAt)) + '</div>' +
-          '<div class="invite-link"><input readonly value="' + esc(i.inviteUrl) + '" aria-label="Invite link" />' +
-            '<button class="btn btn--ghost btn--sm" data-action="copyInvite" data-url="' + esc(i.inviteUrl) + '">Copy</button></div>' +
+          // The link is only known right after it is made. Later there is nothing to show, so say
+          // how to get a new one instead of leaving an empty box with a Copy button.
+          (i.inviteUrl
+            ? '<div class="invite-link"><input readonly value="' + esc(i.inviteUrl) + '" aria-label="Invite link" />' +
+                '<button class="btn btn--ghost btn--sm" data-action="copyInvite" data-url="' + esc(i.inviteUrl) + '">Copy</button></div>'
+            : '<p class="invite-link__none">The link was shown when this invitation was made. Press Resend to email a new one.</p>') +
         '</div>' +
         '<div class="conn__actions">' +
           '<button class="btn btn--ghost btn--sm" data-action="resendInvite" data-id="' + esc(i.id) + '">Resend</button>' +

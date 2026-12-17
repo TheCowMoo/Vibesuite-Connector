@@ -245,6 +245,21 @@
     });
   }
 
+  /** The card's plain-text line: when it started or starts, what comes next, and how it sends. */
+  function campFacts(c) {
+    var facts = [];
+    if (c.status === 'scheduled' && c.scheduledStartAt && !c.startedAt) facts.push('Starts ' + prettyDate(c.scheduledStartAt));
+    else if (c.startedAt) facts.push('Started ' + prettyDate(c.startedAt));
+    if (c.nextBatchAt) facts.push('Next round ' + prettyDate(c.nextBatchAt));
+    if (c.sendByAt) facts.push('Stops ' + prettyDate(c.sendByAt));
+    facts.push(splitLabel(c.senders));
+    if (c.copyVariants && c.copyVariants.length > 1) {
+      facts.push('Copy ' + c.copyVariants.map(function (v) { return v.id; }).join('/'));
+    }
+    if (c.zoomUserId) facts.push('Zoom: ' + zoomAccountLabel(c.zoomUserId));
+    return facts;
+  }
+
   function renderCampaigns(camps) {
     var el = document.getElementById('campaignsList');
     el.innerHTML = '';
@@ -274,18 +289,15 @@
       box.className = 'conn campaign';
       box.innerHTML =
         '<div class="conn__main">' +
+          // Tags are for status only. Dates and settings read as one plain line; the event line
+          // above it names the time zone once, so it is not repeated after every date.
           '<div class="conn__head"><span class="conn__name">' + esc(c.name) + '</span>' + campStatusChip(c.status) +
-            '<span class="chip chip--neutral">' + esc(splitLabel(c.senders)) + '</span>' +
-            campStartChip(c) +
-            (c.zoomUserId ? '<span class="chip chip--neutral">Zoom: ' + esc(zoomAccountLabel(c.zoomUserId)) + '</span>' : '') +
-            (c.sendByAt ? '<span class="chip chip--neutral">Stop by ' + esc(prettyDateZ(c.sendByAt)) + '</span>' : '') +
-            (c.nextBatchAt ? '<span class="chip chip--neutral">Next round ' + esc(prettyDateZ(c.nextBatchAt)) + '</span>' : '') +
-            (c.copyVariants && c.copyVariants.length > 1
-              ? '<span class="chip chip--neutral">Copy ' + esc(c.copyVariants.map(function (v) { return v.id; }).join('/')) + '</span>'
-              : '') +
             (counts.failed ? '<span class="chip chip--danger">' + counts.failed + " didn't go through</span>" : '') + '</div>' +
           '<div class="conn__meta"><span class="conn__cal">' + icon('calendar') + esc(campListName(c.listId)) + '</span>' +
             '<span class="conn__cal">' + esc(prettyDateZ(c.event.start)) + '</span></div>' +
+          '<div class="camp-facts">' + campFacts(c).map(function (fact) {
+            return '<span class="camp-fact">' + esc(fact) + '</span>';
+          }).join('') + '</div>' +
           '<div class="gauge"><div class="gauge__bar"><span style="width:' + done + '%"></span></div>' +
             '<div class="gauge__label">Sent <strong>' + fmtCount(counts.sent) + '</strong> of ' + fmtCount(counts.total) +
               ' · ' + fmtCount(counts.pending) + ' still waiting · ' + mailboxes + ' ' + (mailboxes === 1 ? 'account' : 'accounts') + '</div></div>' +

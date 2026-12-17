@@ -146,8 +146,40 @@ test.describe('Undo after delete', () => {
   });
 });
 
+test('Campaign contacts keeps its filters folded until they are asked for', async ({ page }) => {
+  await mockApi(page, 'owner');
+  await page.goto('/?demo=1');
+  await page.locator('.rail__link[data-view="campaign-crm"]').click();
+  const fold = page.locator('#view-campaign-crm [data-crm-more]').first();
+  await expect(fold).toBeVisible();
+  await expect(fold.locator('[data-crm-filter="zoom"]')).toBeHidden();
+  await fold.locator('summary').click();
+  await expect(fold.locator('[data-crm-filter="zoom"]')).toBeVisible();
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test('the Menu button lists every page and closes after one is chosen', async ({ page }) => {
+    await mockApi(page, 'owner');
+    await page.goto('/');
+    const menu = page.locator('#navToggle');
+    await expect(menu).toBeVisible();
+    await expect(page.locator('.rail__group').first()).toBeHidden();
+
+    await menu.click();
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('.rail__group').first()).toBeVisible();
+    const team = page.locator('.rail__link[data-view="team"]');
+    await expect(team).toBeInViewport();
+
+    await team.click();
+    await expect(page.locator('#view-team')).toBeVisible();
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('.rail__group').first()).toBeHidden();
+    // The strip scrolls to the page you are on, so its link is not left off-screen.
+    await expect(team).toBeInViewport();
+  });
 
   test('Statistics tables become labelled cards', async ({ page }) => {
     await mockApi(page, 'viewer');

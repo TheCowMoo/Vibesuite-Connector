@@ -15,6 +15,8 @@
       name = 'connections';
     }
     $$('.rail__link').forEach(function (b) { b.classList.toggle('is-active', b.dataset.view === name); });
+    closeNavMenu();
+    revealActiveNavLink();
     $('#view-connections').hidden = name !== 'connections';
     $('#view-lists').hidden = name !== 'lists';
     $('#view-knowledge').hidden = name !== 'knowledge';
@@ -44,6 +46,43 @@
   $$('.rail__link').forEach(function (btn) {
     btn.addEventListener('click', function () { showView(btn.dataset.view); });
   });
+
+  /*
+   * Phones and tablets: the pages sit in a strip that scrolls sideways, which hides most of them.
+   * The Menu button opens the same links as a full list, with their group headings. The strip
+   * itself stays, so the guided tour can still point at a page link.
+   */
+  function navMenuOpen() { return document.body.classList.contains('nav-open'); }
+  function setNavMenu(open) {
+    var toggle = document.getElementById('navToggle');
+    var backdrop = document.getElementById('navBackdrop');
+    var rail = document.querySelector('.rail');
+    if (!toggle || !backdrop || !rail || open === navMenuOpen()) return;
+    // The list leaves the page flow when it opens; hold the strip's height so the page does not jump.
+    rail.style.minHeight = open ? rail.offsetHeight + 'px' : '';
+    document.body.classList.toggle('nav-open', open);
+    backdrop.hidden = !open;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    toggle.setAttribute('aria-label', open ? 'Close menu' : 'Menu');
+    if (!open) revealActiveNavLink();
+  }
+  function closeNavMenu() { setNavMenu(false); }
+  /** Keep the current page's link in view in the sideways strip. */
+  function revealActiveNavLink() {
+    var nav = document.getElementById('railNav');
+    var active = nav && nav.querySelector('.rail__link.is-active');
+    if (!nav || !active || navMenuOpen() || nav.scrollWidth <= nav.clientWidth) return;
+    nav.scrollLeft = Math.max(0, active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2);
+  }
+  (function () {
+    var toggle = document.getElementById('navToggle');
+    var backdrop = document.getElementById('navBackdrop');
+    if (!toggle || !backdrop) return;
+    toggle.addEventListener('click', function () { setNavMenu(!navMenuOpen()); });
+    backdrop.addEventListener('click', closeNavMenu);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeNavMenu(); });
+    window.addEventListener('resize', function () { if (window.innerWidth > 900) closeNavMenu(); });
+  })();
 
   /* ---- Status helpers ---- */
   var STATUS = {

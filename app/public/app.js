@@ -690,6 +690,8 @@
       name = 'connections';
     }
     $$('.rail__link').forEach(function (b) { b.classList.toggle('is-active', b.dataset.view === name); });
+    closeNavMenu();
+    revealActiveNavLink();
     $('#view-connections').hidden = name !== 'connections';
     $('#view-lists').hidden = name !== 'lists';
     $('#view-knowledge').hidden = name !== 'knowledge';
@@ -719,6 +721,43 @@
   $$('.rail__link').forEach(function (btn) {
     btn.addEventListener('click', function () { showView(btn.dataset.view); });
   });
+
+  /*
+   * Phones and tablets: the pages sit in a strip that scrolls sideways, which hides most of them.
+   * The Menu button opens the same links as a full list, with their group headings. The strip
+   * itself stays, so the guided tour can still point at a page link.
+   */
+  function navMenuOpen() { return document.body.classList.contains('nav-open'); }
+  function setNavMenu(open) {
+    var toggle = document.getElementById('navToggle');
+    var backdrop = document.getElementById('navBackdrop');
+    var rail = document.querySelector('.rail');
+    if (!toggle || !backdrop || !rail || open === navMenuOpen()) return;
+    // The list leaves the page flow when it opens; hold the strip's height so the page does not jump.
+    rail.style.minHeight = open ? rail.offsetHeight + 'px' : '';
+    document.body.classList.toggle('nav-open', open);
+    backdrop.hidden = !open;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    toggle.setAttribute('aria-label', open ? 'Close menu' : 'Menu');
+    if (!open) revealActiveNavLink();
+  }
+  function closeNavMenu() { setNavMenu(false); }
+  /** Keep the current page's link in view in the sideways strip. */
+  function revealActiveNavLink() {
+    var nav = document.getElementById('railNav');
+    var active = nav && nav.querySelector('.rail__link.is-active');
+    if (!nav || !active || navMenuOpen() || nav.scrollWidth <= nav.clientWidth) return;
+    nav.scrollLeft = Math.max(0, active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2);
+  }
+  (function () {
+    var toggle = document.getElementById('navToggle');
+    var backdrop = document.getElementById('navBackdrop');
+    if (!toggle || !backdrop) return;
+    toggle.addEventListener('click', function () { setNavMenu(!navMenuOpen()); });
+    backdrop.addEventListener('click', closeNavMenu);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeNavMenu(); });
+    window.addEventListener('resize', function () { if (window.innerWidth > 900) closeNavMenu(); });
+  })();
 
   /* ---- Status helpers ---- */
   var STATUS = {
@@ -4248,7 +4287,7 @@
     if (mode !== 'user') {
       footer = '<p class="muted">Server-to-server uses the credentials above. Switch to the General App mode to authorise hosts.</p>';
     } else if (!ready) {
-      footer = '<p class="muted">Zoom sign-in is not set up yet. Create a General App in the Zoom App Marketplace, then set <code>ZOOM_OAUTH_CLIENT_ID</code> and <code>ZOOM_OAUTH_CLIENT_SECRET</code>.</p>';
+      footer = '<p class="muted">Zoom sign-in is not switched on for this server yet. Whoever looks after the server needs to create a General App in the Zoom App Marketplace and add its Client ID and Client Secret to the server settings.</p>';
     }
 
     var rows = accounts.map(function (a) {
@@ -4474,6 +4513,18 @@
   }
 
   /* ---- Settings ---- */
+  // The accent colour can be picked from a swatch or typed as a code; each keeps the other in step.
+  document.addEventListener('input', function (e) {
+    var t = e.target;
+    if (!t || !t.id) return;
+    if (t.id === 'wsBrandAccentPick') {
+      var text = document.getElementById('wsBrandAccent');
+      if (text) text.value = t.value.toUpperCase();
+    } else if (t.id === 'wsBrandAccent' && /^#[0-9a-f]{6}$/i.test(t.value.trim())) {
+      var pick = document.getElementById('wsBrandAccentPick');
+      if (pick) pick.value = t.value.trim();
+    }
+  });
   function loadInfo() {
     $('#settingsCards').innerHTML = '<div class="skeleton skel-card" style="height:180px"></div><div class="skeleton skel-card" style="height:180px"></div>';
     return api('/api/info').then(function (info) {
@@ -4505,7 +4556,12 @@
       '<div class="sender__grid">' +
         '<label class="field"><span class="field__label">Workspace name</span><input id="wsBrandName" value="' + esc(workspace.name) + '"' + (canEdit ? '' : ' disabled') + ' /></label>' +
         '<label class="field"><span class="field__label">Logo URL</span><input id="wsBrandLogo" placeholder="https://…" value="' + esc(branding.logoUrl || '') + '"' + (canEdit ? '' : ' disabled') + ' /></label>' +
-        '<label class="field"><span class="field__label">Accent colour</span><input id="wsBrandAccent" placeholder="#0D163D" value="' + esc(branding.accentColor || '') + '"' + (canEdit ? '' : ' disabled') + ' /></label>' +
+        '<div class="field"><label class="field__label" for="wsBrandAccent">Accent colour</label>' +
+          '<div class="color-field">' +
+            '<input type="color" id="wsBrandAccentPick" aria-label="Pick the accent colour" value="' +
+              esc(/^#[0-9a-f]{6}$/i.test(branding.accentColor || '') ? branding.accentColor : '#0D163D') + '"' + (canEdit ? '' : ' disabled') + ' />' +
+            '<input id="wsBrandAccent" placeholder="#0D163D" maxlength="7" value="' + esc(branding.accentColor || '') + '"' + (canEdit ? '' : ' disabled') + ' />' +
+          '</div></div>' +
         '<label class="field"><span class="field__label">Invite email from name</span><input id="wsBrandFromName" placeholder="Client name" value="' + esc(branding.fromName || '') + '"' + (canEdit ? '' : ' disabled') + ' /></label>' +
       '</div>' +
       (canEdit
@@ -6592,8 +6648,12 @@
           '<div class="conn__head"><span class="conn__name">' + esc(i.email) + '</span>' + roleChip(i.role) + '</div>' +
           '<div class="conn__meta"><span>Invited by ' + esc(i.invitedBy) + '</span>' +
             badge('Expires ' + FormatDate.formatDate(i.expiresAt)) + '</div>' +
-          '<div class="invite-link"><input readonly value="' + esc(i.inviteUrl) + '" aria-label="Invite link" />' +
-            '<button class="btn btn--ghost btn--sm" data-action="copyInvite" data-url="' + esc(i.inviteUrl) + '">Copy</button></div>' +
+          // The link is only known right after it is made. Later there is nothing to show, so say
+          // how to get a new one instead of leaving an empty box with a Copy button.
+          (i.inviteUrl
+            ? '<div class="invite-link"><input readonly value="' + esc(i.inviteUrl) + '" aria-label="Invite link" />' +
+                '<button class="btn btn--ghost btn--sm" data-action="copyInvite" data-url="' + esc(i.inviteUrl) + '">Copy</button></div>'
+            : '<p class="invite-link__none">The link was shown when this invitation was made. Press Resend to email a new one.</p>') +
         '</div>' +
         '<div class="conn__actions">' +
           '<button class="btn btn--ghost btn--sm" data-action="resendInvite" data-id="' + esc(i.id) + '">Resend</button>' +
@@ -7585,6 +7645,21 @@
     });
   }
 
+  /** The card's plain-text line: when it started or starts, what comes next, and how it sends. */
+  function campFacts(c) {
+    var facts = [];
+    if (c.status === 'scheduled' && c.scheduledStartAt && !c.startedAt) facts.push('Starts ' + prettyDate(c.scheduledStartAt));
+    else if (c.startedAt) facts.push('Started ' + prettyDate(c.startedAt));
+    if (c.nextBatchAt) facts.push('Next round ' + prettyDate(c.nextBatchAt));
+    if (c.sendByAt) facts.push('Stops ' + prettyDate(c.sendByAt));
+    facts.push(splitLabel(c.senders));
+    if (c.copyVariants && c.copyVariants.length > 1) {
+      facts.push('Copy ' + c.copyVariants.map(function (v) { return v.id; }).join('/'));
+    }
+    if (c.zoomUserId) facts.push('Zoom: ' + zoomAccountLabel(c.zoomUserId));
+    return facts;
+  }
+
   function renderCampaigns(camps) {
     var el = document.getElementById('campaignsList');
     el.innerHTML = '';
@@ -7614,18 +7689,15 @@
       box.className = 'conn campaign';
       box.innerHTML =
         '<div class="conn__main">' +
+          // Tags are for status only. Dates and settings read as one plain line; the event line
+          // above it names the time zone once, so it is not repeated after every date.
           '<div class="conn__head"><span class="conn__name">' + esc(c.name) + '</span>' + campStatusChip(c.status) +
-            '<span class="chip chip--neutral">' + esc(splitLabel(c.senders)) + '</span>' +
-            campStartChip(c) +
-            (c.zoomUserId ? '<span class="chip chip--neutral">Zoom: ' + esc(zoomAccountLabel(c.zoomUserId)) + '</span>' : '') +
-            (c.sendByAt ? '<span class="chip chip--neutral">Stop by ' + esc(prettyDateZ(c.sendByAt)) + '</span>' : '') +
-            (c.nextBatchAt ? '<span class="chip chip--neutral">Next round ' + esc(prettyDateZ(c.nextBatchAt)) + '</span>' : '') +
-            (c.copyVariants && c.copyVariants.length > 1
-              ? '<span class="chip chip--neutral">Copy ' + esc(c.copyVariants.map(function (v) { return v.id; }).join('/')) + '</span>'
-              : '') +
             (counts.failed ? '<span class="chip chip--danger">' + counts.failed + " didn't go through</span>" : '') + '</div>' +
           '<div class="conn__meta"><span class="conn__cal">' + icon('calendar') + esc(campListName(c.listId)) + '</span>' +
             '<span class="conn__cal">' + esc(prettyDateZ(c.event.start)) + '</span></div>' +
+          '<div class="camp-facts">' + campFacts(c).map(function (fact) {
+            return '<span class="camp-fact">' + esc(fact) + '</span>';
+          }).join('') + '</div>' +
           '<div class="gauge"><div class="gauge__bar"><span style="width:' + done + '%"></span></div>' +
             '<div class="gauge__label">Sent <strong>' + fmtCount(counts.sent) + '</strong> of ' + fmtCount(counts.total) +
               ' · ' + fmtCount(counts.pending) + ' still waiting · ' + mailboxes + ' ' + (mailboxes === 1 ? 'account' : 'accounts') + '</div></div>' +
@@ -8328,6 +8400,24 @@
     return isNaN(d.getTime()) ? '' : campLocalInput(d);
   }
 
+  /**
+   * The campaign's time zone is a list to pick from, not a box to type a zone name into: a typo
+   * there used to reach Google as an invalid zone. The list is every zone the browser knows.
+   */
+  function setCampTimeZone(zone) {
+    var select = document.getElementById('campTz');
+    if (!select) return;
+    if (!select.dataset.filled) {
+      select.dataset.filled = '1';
+      var zones = [];
+      try { zones = Intl.supportedValuesOf('timeZone'); } catch (e) { zones = []; }
+      zones.forEach(function (name) { ensureOption(select, name, name.replace(/_/g, ' ')); });
+    }
+    var value = zone || 'UTC';
+    ensureOption(select, value, value.replace(/_/g, ' '));
+    select.value = value;
+  }
+
   function ensureOption(select, value, label) {
     if (!value) return;
     var exists = Array.prototype.some.call(select.options, function (o) { return o.value === value; });
@@ -8387,7 +8477,7 @@
     document.getElementById('campName').value = '';
     document.getElementById('campSummary').value = '';
     setRichTextareaValue('campDesc', '', true);
-    document.getElementById('campTz').value = FormatDate.currentZone();
+    setCampTimeZone(FormatDate.currentZone());
 
     var start = new Date(Date.now() + 86400000);
     start.setHours(10, 0, 0, 0);
@@ -8490,7 +8580,7 @@
     ensureOption(document.getElementById('campList'), camp.listId, 'Current list');
     document.getElementById('campSummary').value = ev.summary || '';
     setRichTextareaValue('campDesc', ev.description || '', false);
-    if (ev.timeZone) document.getElementById('campTz').value = ev.timeZone;
+    if (ev.timeZone) setCampTimeZone(ev.timeZone);
     document.getElementById('campStart').value = campEventInput(ev.start);
     document.getElementById('campEnd').value = campEventInput(ev.end);
     ensureOption(document.getElementById('campSession'), camp.sessionId, 'Linked call');
@@ -9400,23 +9490,39 @@
       { value: 'sent', label: 'Sort by sent date' }
     ];
 
+    // Search stays in view; everything else folds away so the contacts are not pushed off the
+    // first screen. The fold remembers whether it was open, and says how many filters are on.
+    var activeFilters = ['rsvp', 'zoom', 'send', 'followUp', 'sender', 'variant'].filter(function (key) { return !!q[key]; }).length;
     return '<div class="crm-filters">' +
       '<label class="field"><span class="field__label">Search</span>' +
         '<input data-crm-filter="q" value="' + esc(q.q || '') + '" placeholder="Name, email or company" /></label>' +
-      '<div class="field crm-reply" role="group" aria-label="Reply">' +
-        '<span class="field__label">Reply</span>' +
-        crmReplyCheckboxesHtml(data.summary, q.rsvp, 'data-crm-rsvp') +
-        crmReplyPresetsHtml('data-crm-rsvp-preset') +
-        '<span class="field__hint">None selected = all replies.</span>' +
-      '</div>' +
-      crmSelectHtml('Zoom', 'zoom', zoomOptions, q.zoom) +
-      crmSelectHtml('Send', 'send', sendOptions, q.send) +
-      crmSelectHtml('Follow-up', 'followUp', followOptions, q.followUp) +
-      crmSelectHtml('Sending account', 'sender', senderOptions, q.sender) +
-      crmSelectHtml('Copy', 'variant', variantOptions, q.variant) +
-      crmSelectHtml('Order', 'sort', sortOptions, q.sort || 'name') +
+      '<details class="crm-more" data-crm-more' + (state.filtersOpen ? ' open' : '') + '>' +
+        '<summary class="crm-more__toggle">' + icon('sliders') + 'Filters and sorting' +
+          (activeFilters ? '<span class="chip chip--neutral">' + activeFilters + ' on</span>' : '') + '</summary>' +
+        '<div class="crm-more__grid">' +
+          '<div class="field crm-reply" role="group" aria-label="Reply">' +
+            '<span class="field__label">Reply</span>' +
+            crmReplyCheckboxesHtml(data.summary, q.rsvp, 'data-crm-rsvp') +
+            crmReplyPresetsHtml('data-crm-rsvp-preset') +
+            '<span class="field__hint">None selected = all replies.</span>' +
+          '</div>' +
+          crmSelectHtml('Zoom', 'zoom', zoomOptions, q.zoom) +
+          crmSelectHtml('Send', 'send', sendOptions, q.send) +
+          crmSelectHtml('Follow-up', 'followUp', followOptions, q.followUp) +
+          crmSelectHtml('Sending account', 'sender', senderOptions, q.sender) +
+          crmSelectHtml('Copy', 'variant', variantOptions, q.variant) +
+          crmSelectHtml('Order', 'sort', sortOptions, q.sort || 'name') +
+        '</div>' +
+      '</details>' +
       '</div>';
   }
+
+  // `toggle` does not bubble, so listen while it travels down.
+  document.addEventListener('toggle', function (e) {
+    var fold = e.target;
+    if (!fold || !fold.matches || !fold.matches('[data-crm-more]')) return;
+    crmStateFor(fold.closest('#crmTabRoot') ? 'tab' : 'full').filtersOpen = fold.open;
+  }, true);
 
   function crmToolbarHtml(mode) {
     var actions = ['<button type="button" class="btn btn--ghost btn--sm" data-crm-refresh>Refresh</button>'];
@@ -11446,11 +11552,13 @@
     bar.id = 'demoBanner';
     bar.className = 'demo-banner';
     bar.setAttribute('role', 'status');
-    // On phones only "Sample data · Leave" is shown, so the pill fits in the top bar between the logo and the menus.
+    // Wide screens: a pill in the top bar. Phones: a slim bar under the top bar, so it never covers the menus.
     bar.innerHTML = '<span><strong>Sample data</strong><span class="demo-banner__more"> · made-up business, nothing is saved or sent</span></span>' +
       '<button type="button" class="btn btn--ghost btn--sm" id="demoLeave" aria-label="Leave sample data">' +
       '<span class="demo-banner__more">Leave sample data</span><span class="demo-banner__short">Leave</span></button>';
-    document.body.appendChild(bar);
+    var topbar = document.querySelector('.topbar');
+    if (topbar && topbar.parentNode) topbar.parentNode.insertBefore(bar, topbar.nextSibling);
+    else document.body.appendChild(bar);
     document.getElementById('demoLeave').addEventListener('click', function () {
       demoMode.fromWalkthrough = false; // leave once, below, not again from the walkthrough's stop
       if (walkthrough.isOpen()) walkthrough.stop();
