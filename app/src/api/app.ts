@@ -47,8 +47,14 @@ export interface BuildAppOptions {
 }
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
+  // Fastify 5 takes a ready-made pino instance as `loggerInstance`; `logger` is only for
+  // true/false or a plain options object.
+  const loggerOption =
+    options.logger && typeof options.logger === 'object'
+      ? { loggerInstance: options.logger }
+      : { logger: options.logger ?? false };
   const app = Fastify({
-    logger: options.logger ?? false,
+    ...loggerOption,
     bodyLimit: MAX_REQUEST_BODY_BYTES,
     genReqId: (req) => {
       const header = req.headers['x-request-id'];
