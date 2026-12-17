@@ -23,6 +23,8 @@ export const REDIS_KEYS = {
   /** Per-event GoHighLevel delivery log: hash email -> JSON[{at, rsvp, ok, …}]. */
   ghlSyncLog: (connectionId: string, eventId: string) => `conn:${connectionId}:ghl:log:${eventId}`,
   lock: (connectionId: string) => `conn:${connectionId}:lock`,
+  /** Set when a change is announced while a sync for this connection is already running. */
+  syncPending: (connectionId: string) => `conn:${connectionId}:sync-pending`,
   dispatched: (connectionId: string, fingerprint: string) => `conn:${connectionId}:dispatch:seen:${fingerprint}`,
 
   watchByChannel: (channelId: string) => `watch:byChannel:${channelId}`,

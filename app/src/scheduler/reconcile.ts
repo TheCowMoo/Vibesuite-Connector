@@ -17,7 +17,8 @@ import { startIntervalScheduler, type SchedulerHandle } from './handle';
  * `processSync()` is the entire implementation, because it is already idempotent — it takes a
  * per-connection lock, diffs against stored state, and claims every dispatch with `SET NX`. So
  * sweeping on a timer is a cheap no-op when nothing changed, and a sweep that overlaps a
- * webhook-driven sync simply skips that connection (the lock is held) rather than double-sending.
+ * webhook-driven sync does not double-send: the lock is held, so the running sync is asked to go
+ * round once more instead (see `domain/exclusiveSync.ts`).
  * A connection that has never synced takes the full-sync branch, which stores a baseline and
  * dispatches nothing — so sweeping a fresh connection cannot spam GoHighLevel.
  */

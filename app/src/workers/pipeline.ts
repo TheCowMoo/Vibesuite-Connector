@@ -9,7 +9,10 @@ import { stateStore } from '../domain/stateStore';
 import { recordRsvpHistory } from '../domain/rsvpHistoryStore';
 import { recordGhlSync, type GhlSyncEntry } from '../domain/ghlSyncLog';
 import { normalizeRsvp } from '../domain/campaignStats';
-import { acquireLock } from '../domain/lock';
+import { syncLockStore } from '../domain/lock';
+import { runExclusiveSync } from '../domain/exclusiveSync';
+import { syncQueue } from '../queue/queues';
+import { JOB_NAMES } from '../config/constants';
 import { computeChanges, buildChangeFingerprint, type AttendeeChange } from '../domain/dedupe';
 import { toGhlAction } from '../domain/transform';
 import { tryClaimDispatch, releaseDispatch } from '../domain/dispatchGuard';
@@ -37,16 +40,28 @@ export async function processSync(connectionId: string): Promise<void> {
     return;
   }
 
-  const locked = await acquireLock(connectionId, env.LOCK_TTL_SECONDS);
-  if (!locked) {
-    logger.info({ connectionId }, 'sync already in progress (lock held); skipping duplicate notification');
-    return;
-  }
+  // One sync per connection at a time. A notification that lands while one is running is not
+  // dropped: it leaves a mark, and the running sync goes round once more when it finishes.
+  const result = await runExclusiveSync(
+    syncLockStore,
+    connectionId,
+    env.LOCK_TTL_SECONDS,
+    () => runSync(conn),
+    {
+      onOverflow: async (id) => {
+        await syncQueue.add(JOB_NAMES.processSync, {
+          connectionId: id,
+          resourceState: 'exists',
+          receivedAt: Date.now(),
+        });
+      },
+    },
+  );
 
-  try {
-    await runSync(conn);
-  } finally {
-    // The lock expires automatically via TTL.
+  if (result.outcome === 'deferred') {
+    logger.info({ connectionId }, 'sync already in progress; it will run again when it finishes');
+  } else if (result.passes > 1) {
+    logger.info({ connectionId, passes: result.passes }, 'sync re-ran for changes announced mid-sync');
   }
 }
 
