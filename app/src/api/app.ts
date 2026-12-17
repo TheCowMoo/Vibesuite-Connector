@@ -46,6 +46,23 @@ export interface BuildAppOptions {
   logger?: boolean | typeof rootLogger;
 }
 
+/**
+ * Behind nginx every request arrives from nginx's own address, so without this `req.ip` is the
+ * same for every visitor: sign-in and password-reset limits then count by email alone (ten wrong
+ * passwords from anyone lock a known address out) and the audit trail records the proxy.
+ *
+ * A list of proxy addresses, not `true`: nginx appends the real client address to whatever
+ * X-Forwarded-For the visitor sent, so trusting the whole header would let a visitor choose their
+ * own address. (Fastify 5 deliberately ignores a bare hop count for the same reason.)
+ */
+export function trustProxyOption(trustedProxies: string): string[] | false {
+  const list = trustedProxies
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return list.length ? list : false;
+}
+
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   // Fastify 5 takes a ready-made pino instance as `loggerInstance`; `logger` is only for
   // true/false or a plain options object.
@@ -55,6 +72,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       : { logger: options.logger ?? false };
   const app = Fastify({
     ...loggerOption,
+    trustProxy: trustProxyOption(env.TRUSTED_PROXIES),
     bodyLimit: MAX_REQUEST_BODY_BYTES,
     genReqId: (req) => {
       const header = req.headers['x-request-id'];

@@ -7,6 +7,14 @@ const EnvSchema = z.object({
   /** Upper bound on a SIGTERM/SIGINT shutdown before the process is forced to exit. */
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600000).default(150000),
   REDIS_URL: z.string().default('redis://127.0.0.1:6379'),
+  /**
+   * Addresses of the reverse proxies in front of the API, comma-separated: IPs, CIDR ranges, or
+   * the names `loopback`, `linklocal`, `uniquelocal` (every private range, which covers the Docker
+   * network nginx lives on). X-Forwarded-For is only believed when the request really came from one
+   * of these, so a visitor cannot forge their address. Empty trusts nothing and uses the socket
+   * address: right when nothing proxies the API.
+   */
+  TRUSTED_PROXIES: z.string().default(''),
 
   // Public base URL (origin) used for OAuth redirect URIs and dashboard links.
   OAUTH_BASE_URL: z.string().url(),

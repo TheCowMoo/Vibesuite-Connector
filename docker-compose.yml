@@ -16,6 +16,10 @@ services:
     env_file: .env
     environment:
       - REDIS_URL=redis://redis:6379
+      # nginx (below) reaches the API over the private Docker network, so believe X-Forwarded-For
+      # from private addresses only. If Cloudflare or another proxy sits in front of nginx, add its
+      # address ranges to TRUSTED_PROXIES in .env (keep uniquelocal,loopback in the list).
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-uniquelocal,loopback}
     command: ["node", "dist/api/server.js"]
     depends_on:
       redis:
